@@ -6,9 +6,13 @@ import {
   buildDraft,
   clearSavedDraft,
   newItemKey,
+  OTHER_NAME,
+  paidBackUnsorted,
   pickPlan,
+  sortedShare,
   planStamp,
   readSavedDraft,
+  shortHistory,
   toPlan,
   totals,
   writeSavedDraft,
@@ -126,16 +130,71 @@ describe('buildDraft', () => {
     expect(draft.everyday.find((i) => i.name === 'Groceries')?.bankMonthly).toBe(612.4);
   });
 
-  it('offers unplanned spending as unticked everyday items, rounded to $10, skipping small and uncategorized spend', () => {
+  it('offers unplanned and unsorted spending as unticked everyday items, rounded to $10, skipping small spend', () => {
     const offered = draft.everyday.filter((i) => !i.on);
-    expect(offered.map((i) => [i.name, i.amount])).toEqual([['Eating out', 210]]);
+    expect(offered.map((i) => [i.name, i.amount])).toEqual([
+      ['Eating out', 210],
+      [OTHER_NAME, 300],
+    ]);
   });
 
-  it('starts from the bank when there is no plan', () => {
+  it('starts from the bank when there is no plan, with every suggestion ticked', () => {
     const fresh = buildDraft(null, map([line(4, 214)], 4748), CATEGORIES);
     expect(fresh.income).toBe(4750);
     expect(fresh.bills).toEqual([]);
-    expect(fresh.everyday.map((i) => [i.name, i.on])).toEqual([['Eating out', false]]);
+    expect(fresh.everyday.map((i) => [i.name, i.on])).toEqual([['Eating out', true]]);
+  });
+
+  it('with no plan, puts housing and loan categories in bills and keeps unsorted spending in the total', () => {
+    const housing: Category = { ...category(8, 'Housing & utilities'), plaidCategoryPrimary: 'RENT_AND_UTILITIES' };
+    const fresh = buildDraft(null, map([line(8, 2100), line(4, 214), line(null, 300)]), [...CATEGORIES, housing]);
+    expect(fresh.bills.map((i) => [i.name, i.amount, i.on])).toEqual([['Housing & utilities', 2100, true]]);
+    expect(fresh.everyday.map((i) => [i.name, i.on])).toEqual([
+      ['Eating out', true],
+      [OTHER_NAME, true],
+    ]);
+  });
+});
+
+describe('unsorted spending and paybacks', () => {
+  it('keeps unsorted spending in a new draft even when it is under the usual minimum', () => {
+    // Zelle paybacks can bring the unsorted line down to a few dollars; dropping it would overstate what is left.
+    const fresh = buildDraft(null, map([line(4, 214), line(null, 18)]), CATEGORIES);
+    expect(fresh.everyday.map((i) => [i.name, i.amount, i.on])).toEqual([
+      ['Eating out', 210, true],
+      [OTHER_NAME, 20, true],
+    ]);
+  });
+
+  it('is what came back unsorted beyond what went out, else 0', () => {
+    expect(paidBackUnsorted({ ...MAP, unsortedNetMonthly: -150 })).toBe(150);
+    expect(paidBackUnsorted({ ...MAP, unsortedNetMonthly: 300 })).toBe(0);
+    expect(paidBackUnsorted(MAP)).toBe(0);
+  });
+});
+
+describe('sortedShare', () => {
+  it('is the share of spending that has a category', () => {
+    // 3200 + 612.4 + 19 + 214 + 12 sorted of 4357.4 total.
+    expect(sortedShare(MAP)).toBeCloseTo(4057.4 / 4357.4);
+  });
+
+  it('is 1 when there is no spending yet', () => {
+    expect(sortedShare(map([]))).toBe(1);
+  });
+});
+
+describe('shortHistory', () => {
+  it('is null when the averages cover the whole window', () => {
+    expect(shortHistory(MAP)).toBeNull();
+    expect(shortHistory({ ...MAP, monthsAveraged: 12 })).toBeNull();
+  });
+
+  it('says how much history a newly linked bank has sent', () => {
+    expect(shortHistory({ ...MAP, monthsAveraged: 1 })).toBe('a few weeks');
+    // 48 days.
+    expect(shortHistory({ ...MAP, monthsAveraged: 48 / (365.25 / 12) })).toBe('7 weeks');
+    expect(shortHistory({ ...MAP, monthsAveraged: 4.2 })).toBe('4 months');
   });
 });
 

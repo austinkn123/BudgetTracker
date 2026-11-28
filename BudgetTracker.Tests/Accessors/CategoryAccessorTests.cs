@@ -43,6 +43,20 @@ public class CategoryAccessorTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_NameIndexViolated_LeavesNothingQueuedForTheNextSave()
+    {
+        var clashing = BuildCategory();
+        _interceptor.FailNextSaveWith(PostgresErrorCodes.UniqueViolation, NameIndex);
+        await Assert.ThrowsAsync<UniqueNameViolationException>(() => BuildSut().CreateAsync(clashing));
+
+        // The first-sync starters carry on after a clash; the next insert must save on its own.
+        await BuildSut().CreateAsync(new Category { UserId = 5, Name = "Food & dining", CategoryType = "Expense" });
+
+        Assert.Equal(EntityState.Detached, _context.Entry(clashing).State);
+        Assert.Equal(["Food & dining"], await _context.Categories.Select(c => c.Name).ToListAsync());
+    }
+
+    [Fact]
     public async Task Update_NameIndexViolated_ThrowsUniqueNameViolation()
     {
         var category = BuildCategory();
