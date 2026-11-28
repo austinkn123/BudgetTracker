@@ -6,7 +6,8 @@ import LoginPage from './LoginPage';
 
 const signIn = vi.fn();
 const confirmMfa = vi.fn();
-vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ signIn, confirmMfa }) }));
+const resendSignUpCode = vi.fn();
+vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ signIn, confirmMfa, resendSignUpCode }) }));
 
 const renderLogin = () =>
   render(
@@ -14,6 +15,7 @@ const renderLogin = () =>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<p>Dashboard</p>} />
+        <Route path="/signup" element={<p>Enter your code</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -122,5 +124,17 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(signIn).toHaveBeenLastCalledWith('me@example.com', 'hunter22'));
     expect(await screen.findByText('Dashboard')).toBeInTheDocument();
+  });
+
+  it('sends an account that was never confirmed to enter a fresh code', async () => {
+    const user = userEvent.setup();
+    signIn.mockRejectedValue(Object.assign(new Error('User is not confirmed.'), { name: 'UserNotConfirmedException' }));
+    resendSignUpCode.mockResolvedValue(undefined);
+    renderLogin();
+
+    await submitPassword(user);
+
+    expect(await screen.findByText('Enter your code')).toBeInTheDocument();
+    expect(resendSignUpCode).toHaveBeenCalledWith('me@example.com');
   });
 });

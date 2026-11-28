@@ -100,15 +100,20 @@ for (const view of ['List', 'Calendar'] as const) {
   });
 }
 
-test('Login fits the screen', async ({ page }, testInfo) => {
-  await mockApi(page);
-  await page.goto('/login');
-  await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
-  const overflow = await horizontalOverflow(page);
-  const small = await record(page, testInfo, 'Login');
-  expect(overflow).toBeLessThanOrEqual(0);
-  expect(small).toEqual([]);
-});
+for (const { path, name, button } of [
+  { path: '/login', name: 'Login', button: /sign in/i },
+  { path: '/signup', name: 'Sign up', button: /create account/i },
+]) {
+  test(`${name} fits the screen`, async ({ page }, testInfo) => {
+    await mockApi(page);
+    await page.goto(path);
+    await expect(page.getByRole('button', { name: button })).toBeVisible();
+    const overflow = await horizontalOverflow(page);
+    const small = await record(page, testInfo, name);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(small).toEqual([]);
+  });
+}
 
 test('Nav bar follows the theme', async ({ page }, testInfo) => {
   await signIn(page);

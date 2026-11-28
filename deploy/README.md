@@ -210,8 +210,10 @@ Then:
 
 ## Sign-up
 
-Self sign-up is off on pool `us-east-2_SNf5BlMBR` (since 2026-10-10). The Function URL is public, so with it on,
-a stranger could create an account and link banks billed to your Plaid account. Existing users still sign in.
+Self sign-up is on for pool `us-east-2_SNf5BlMBR` (since 2026-11-28; it was off from 2026-10-10). Anyone can create
+an account at `/signup`, confirm it with the code Cognito emails, and link banks billed to your Plaid account. Cognito's
+default email sender allows about 50 emails a day. Turn it off again with the script below; the `/signup` page then
+fails at Cognito with "SignUp is not permitted for this user pool".
 
 ```powershell
 ./deploy/cognito-signup.ps1           # disable: admin-created users only
@@ -223,17 +225,8 @@ first and sends every setting back unchanged except `AllowAdminCreateUserOnly`. 
 one (2.18.10, for example) can't see newer fields such as `UserPoolTier` or `IssuerConfiguration`, so it can't send
 them back. Console alternative: Cognito → user pool → Sign-up → Self-service sign-up.
 
-Re-enabling also needs the client pages, which `6884d21` removed. Restore the two deleted pages:
-
-```bash
-git checkout 6884d21~1 -- budgettracker.client/src/pages/SignUpPage.tsx budgettracker.client/src/pages/ConfirmSignUpPage.tsx
-```
-
-The same commit also removed the `/signup` and `/confirm` routes from `App.tsx`, the "Sign up" link from
-`LoginPage.tsx`, `signUp`/`confirmSignUp`/`resendCode` from `auth/AuthContext.tsx` (the context type now lives in
-`auth/authContextValue.ts`), and `signUpSchema`/`confirmSignUpSchema` from `shared/validation/auth.ts`. Those files
-have changed since, so don't check them out from `6884d21~1`: you'd lose later work such as the `/plaid-oauth` route.
-Re-add those pieces by hand from `git show 6884d21 -- <path>`.
+The sign-up flow lives in `budgettracker.client/src/pages/SignUpPage.tsx` (details, then the emailed code, then
+straight into the app). Signing in to an account that was never confirmed sends a new code and opens that page.
 
 ## Going live (sandbox → real banks)
 

@@ -6,6 +6,9 @@ import {
   signIn,
   confirmSignIn,
   type SignInOutput,
+  signUp,
+  confirmSignUp,
+  resendSignUpCode,
   resetPassword,
   confirmResetPassword,
   signOut,
@@ -113,6 +116,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       return await resolveStep(output);
     } catch (error) {
       const err = error as Error;
+      // Kept as-is: the login page sends an unconfirmed account to enter its code.
+      if (err.name === 'UserNotConfirmedException') throw err;
       throw new Error(err.message || 'Sign in failed');
     }
   };
@@ -124,6 +129,38 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     } catch (error) {
       const err = error as Error;
       throw new Error(err.message || 'Sign in failed');
+    }
+  };
+
+  const handleSignUp = async (email: string, password: string) => {
+    try {
+      await signUp({ username: email, password, options: { userAttributes: { email } } });
+    } catch (error) {
+      const err = error as Error;
+      if (err.name === 'UsernameExistsException') {
+        throw new Error('An account with this email already exists. Sign in instead.');
+      }
+      throw new Error(err.message || 'Sign up failed');
+    }
+  };
+
+  const handleConfirmSignUp = async (email: string, code: string) => {
+    try {
+      await confirmSignUp({ username: email, confirmationCode: code });
+    } catch (error) {
+      const err = error as Error;
+      if (err.name === 'CodeMismatchException') throw new Error('That code is not right. Check the email and try again.');
+      if (err.name === 'ExpiredCodeException') throw new Error('That code has expired. Send a new one.');
+      throw new Error(err.message || 'Confirmation failed');
+    }
+  };
+
+  const handleResendSignUpCode = async (email: string) => {
+    try {
+      await resendSignUpCode({ username: email });
+    } catch (error) {
+      const err = error as Error;
+      throw new Error(err.message || "Couldn't send a new code");
     }
   };
 
@@ -181,6 +218,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     isLoading,
     signIn: handleSignIn,
     confirmMfa: handleConfirmMfa,
+    signUp: handleSignUp,
+    confirmSignUp: handleConfirmSignUp,
+    resendSignUpCode: handleResendSignUpCode,
     forgotPassword: handleForgotPassword,
     confirmForgotPassword: handleConfirmForgotPassword,
     signOut: handleSignOut,

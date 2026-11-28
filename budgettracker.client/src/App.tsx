@@ -17,6 +17,7 @@ const BudgetBuilderPage = lazy(() => import('./features/budget-builder/pages/Bud
 const FeedbackInboxPage = lazy(() => import('./features/feedback/pages/FeedbackInboxPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const SignUpPage = lazy(() => import('./pages/SignUpPage'));
 
 /** Suspends below the shell, so the nav stays put while a page downloads. */
 const Page = ({ children }: { children: ReactNode }) => <Suspense fallback={<PageSkeleton />}>{children}</Suspense>;
@@ -30,6 +31,14 @@ function App() {
         element={
           <Page>
             <LoginPage />
+          </Page>
+        }
+      />
+      <Route
+        path="/signup"
+        element={
+          <Page>
+            <SignUpPage />
           </Page>
         }
       />

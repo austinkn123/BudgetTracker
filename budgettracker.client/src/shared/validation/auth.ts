@@ -5,9 +5,24 @@ const passwordSchema = z
   .min(8, 'Password must be at least 8 characters')
   .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
   .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-  .regex(/[0-9]/, 'Password must contain at least one number');
+  .regex(/[0-9]/, 'Password must contain at least one number')
+  // Matches the Cognito pool's policy (RequireSymbols), so Cognito never rejects a password this form accepted.
+  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one symbol');
 
 const emailSchema = z.string().email('Invalid email address');
+
+export const signUpSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
+
+export type SignUpFormData = z.infer<typeof signUpSchema>;
 
 export const loginSchema = z.object({
   email: emailSchema,

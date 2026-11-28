@@ -22,7 +22,7 @@ const groupKey = (key: string) => key.match(/.{1,4}/g)?.join(' ') ?? key;
 
 const LoginPage = () => {
   const navigate = useNavigate();
-  const { signIn, confirmMfa } = useAuth();
+  const { signIn, confirmMfa, resendSignUpCode } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Set once the password is accepted and Cognito wants an authenticator code.
@@ -50,6 +50,12 @@ const LoginPage = () => {
       if (result.step === 'done') navigate('/');
       else setMfaStep(result);
     } catch (err) {
+      // Signed up but never entered the emailed code: send a fresh one and ask for it.
+      if (err instanceof Error && err.name === 'UserNotConfirmedException') {
+        await resendSignUpCode(values.email).catch(() => undefined);
+        navigate('/signup', { state: { email: values.email } });
+        return;
+      }
       setError(messageOf(err));
     } finally {
       setIsSubmitting(false);
@@ -159,6 +165,12 @@ const LoginPage = () => {
       </form>
 
       <div className="flex flex-col gap-3">
+        <p className="text-center text-sm text-ink-muted">
+          Don&apos;t have an account?{' '}
+          <Link to="/signup" className="touch-target font-semibold text-primary hover:text-primary-dark">
+            Sign up
+          </Link>
+        </p>
         <p className="text-center text-sm text-ink-muted">
           <Link to="/forgot" className="touch-target font-semibold text-primary hover:text-primary-dark">
             Forgot password?
