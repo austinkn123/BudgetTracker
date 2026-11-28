@@ -68,8 +68,10 @@ const ToggleGroup = <TValue extends string = string>({
           className={cn(
             // Really 44px on touch screens: an invisible ::after hit area would overflow this scrolling row
             // vertically and get clipped (BUD-29 review).
+            // flex-auto, not flex-1: min-w-11 replaces min-width:auto, so zero-basis items would squeeze to equal
+            // widths and a long label ("Calendar") would spill past its button.
             '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
-            'focus-ring flex-1 whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors duration-120',
+            'focus-ring flex-auto whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors duration-120',
             'data-[state=on]:text-ink',
             'hover:text-ink',
           )}

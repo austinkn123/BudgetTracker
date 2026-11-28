@@ -259,6 +259,7 @@ const TransactionsSection = ({
           }}
           options={VIEW_OPTIONS}
           ariaLabel="Transactions view"
+          className="shrink-0" // keep every tab visible; the button wraps below instead
         />
         {uncategorizedCount > 0 && (
           <Button

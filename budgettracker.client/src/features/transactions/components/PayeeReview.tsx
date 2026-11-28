@@ -34,9 +34,10 @@ const PayeeReview = ({ transactions, categoryOptions, onCategorize, isBusy }: Pa
       ) : (
         <ul className="divide-y divide-border-subtle">
           {groups.map((group) => (
-            <li key={group.payee} className="flex items-center gap-3 px-4 py-2.5">
+            // Phones: name and amount on one line, the picker full width below. sm and up: one line.
+            <li key={group.payee} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink" title={group.payee}>{group.payee}</p>
+                <p className="line-clamp-2 break-words text-sm font-medium text-ink" title={group.payee}>{group.payee}</p>
                 <p className="text-xs text-ink-muted">
                   {group.ids.length} {group.ids.length === 1 ? 'transaction' : 'transactions'}
                   {group.plaidCategoryPrimary && (
@@ -47,7 +48,7 @@ const PayeeReview = ({ transactions, categoryOptions, onCategorize, isBusy }: Pa
               <span className="numeric shrink-0 text-sm text-ink">
                 {signedCurrency(group.netTotal)}
               </span>
-              <div className="w-56 shrink-0">
+              <div className="w-full sm:w-56 sm:shrink-0">
                 <InlineSelect
                   value={null}
                   onChange={(categoryId) => categoryId != null && onCategorize(group.ids, categoryId)}
