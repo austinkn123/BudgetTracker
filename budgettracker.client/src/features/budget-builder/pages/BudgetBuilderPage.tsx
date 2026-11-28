@@ -21,6 +21,7 @@ import {
   clearSavedDraft,
   ITEM_STEPS,
   OTHER_NAME,
+  paidBackUnsorted,
   pickPlan,
   sortedShare,
   planStamp,
@@ -148,6 +149,7 @@ const Builder = ({ plan, map, categories }: BuilderProps) => {
   });
 
   const uncategorized = map.lines.find((l) => l.categoryId === null)?.actualMonthly ?? 0;
+  const paidBack = paidBackUnsorted(map);
 
   if (screen === 'start') {
     return (
@@ -276,7 +278,7 @@ const Builder = ({ plan, map, categories }: BuilderProps) => {
             onAdd={(category, bankMonthly) => setDraft((d) => addItem(d, screen, category, bankMonthly))}
             note={
               screen === 'everyday' &&
-              uncategorized > 0 && (
+              (uncategorized > 0 ? (
                 <p className="rounded-2xl bg-warning-subtle p-4 text-lg text-ink">
                   {percent(sortedShare(map))} of your spending is sorted. The other{' '}
                   <span className="numeric font-semibold">{currency.format(uncategorized)}</span> a month is in "
@@ -287,7 +289,18 @@ const Builder = ({ plan, map, categories }: BuilderProps) => {
                   </Link>{' '}
                   and this budget gets more exact.
                 </p>
-              )
+              ) : (
+                paidBack > 0 && (
+                  <p className="rounded-2xl bg-warning-subtle p-4 text-lg text-ink">
+                    About <span className="numeric font-semibold">{currency.format(paidBack)}</span> a month came back to
+                    you unsorted, like friends paying you back by Zelle or Venmo, so these amounts may be high.{' '}
+                    <Link to="/transactions" className="font-semibold text-primary underline">
+                      File those paybacks in Transactions
+                    </Link>{' '}
+                    under what they paid back, and the spending they cover comes down.
+                  </p>
+                )
+              ))
             }
           />
         </div>

@@ -14,6 +14,10 @@ namespace BudgetTracker.Domain.Models.MoneyMap;
 /// How many months every actual is divided by: <paramref name="Months"/>, or less when the history starts inside the
 /// window (never below 1).
 /// </param>
+/// <param name="UnsortedNetMonthly">
+/// Net spend with no category, averaged like the lines and signed: negative when more came back unsorted (a friend's
+/// Zelle payback) than went out. The Uncategorized line only appears while this is above zero.
+/// </param>
 public record MoneyMap(
     string? PlanName,
     DateTime From,
@@ -23,7 +27,8 @@ public record MoneyMap(
     decimal ActualIncomeMonthly,
     IReadOnlyList<MoneyMapLine> Lines,
     IReadOnlyList<UpcomingItem> Upcoming,
-    decimal? MonthsAveraged = null);
+    decimal? MonthsAveraged = null,
+    decimal? UnsortedNetMonthly = null);
 
 /// <summary>
 /// One plan line or spending category. Unplanned spending has a null <paramref name="Bucket"/>; uncategorized spending

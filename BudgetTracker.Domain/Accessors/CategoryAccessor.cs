@@ -12,7 +12,17 @@ public class CategoryAccessor(BudgetTrackerDbContext context) : ICategoryAccesso
     public async Task<int> CreateAsync(Category category)
     {
         context.Categories.Add(category);
-        await SaveTranslatingNameViolationAsync();
+        try
+        {
+            await SaveTranslatingNameViolationAsync();
+        }
+        catch
+        {
+            // A failed insert stays tracked as Added, so every later save on this context would try it again and fail
+            // too; a caller that carries on after a name clash (the first-sync starters) must not inherit it.
+            context.Entry(category).State = EntityState.Detached;
+            throw;
+        }
         return category.Id;
     }
 

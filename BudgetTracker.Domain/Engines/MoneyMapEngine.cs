@@ -43,6 +43,7 @@ public class MoneyMapEngine : IMoneyMapEngine
         var names = categories.ToDictionary(c => c.Id, c => c.Name);
         var window = transactions.Where(t => t.OccurredAt.Date >= from && t.OccurredAt.Date <= today).ToList();
         var divisor = MonthsAveraged(historyStart, from, today, months);
+        var spend = window.Where(t => t.TransactionType == Expense).ToList();
 
         var upcoming = plan is null
             ? []
@@ -55,9 +56,12 @@ public class MoneyMapEngine : IMoneyMapEngine
             months,
             plan?.NetIncomeMonthly ?? 0m,
             Round(window.Where(t => t.TransactionType == Income).Sum(t => t.Amount) / divisor),
-            BuildLines(plan, window.Where(t => t.TransactionType == Expense).ToList(), names, divisor),
+            BuildLines(plan, spend, names, divisor),
             upcoming,
-            divisor));
+            divisor,
+            // Kept apart from Lines, which drop a category that nets to zero or less: unsorted paybacks larger than
+            // unsorted spending would otherwise vanish without a trace.
+            Average(spend.Where(t => t.CategoryId is null).ToList(), divisor)));
     }
 
     /// <summary>

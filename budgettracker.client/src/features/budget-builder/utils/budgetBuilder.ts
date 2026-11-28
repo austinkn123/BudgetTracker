@@ -100,7 +100,8 @@ export const buildDraft = (plan: BudgetPlan | null, map: MoneyMap, categories: C
   const planned = new Set(expenses.map((e) => e.categoryId ?? null));
   const expenseById = new Map(categories.filter(isExpenseCategory).map((c) => [c.id, c]));
   for (const line of map.lines) {
-    if (planned.has(line.categoryId) || line.actualMonthly < MIN_SUGGESTION) continue;
+    // Unsorted spending is kept however small, so the draft never shows more left over than there is.
+    if (planned.has(line.categoryId) || (line.categoryId !== null && line.actualMonthly < MIN_SUGGESTION)) continue;
     const category = line.categoryId === null ? null : expenseById.get(line.categoryId);
     if (category === undefined) continue;
     const step: StepKey = fresh && BILL_PRIMARIES.has(category?.plaidCategoryPrimary ?? '') ? 'bills' : 'everyday';
@@ -128,6 +129,12 @@ export const shortHistory = (map: MoneyMap): string | null => {
   if (covered < 3) return `${Math.round((covered * 365.25) / 12 / 7)} weeks`;
   return `${Math.round(covered)} months`;
 };
+
+/**
+ * Money a month that came back unsorted beyond what went out unsorted, such as friends paying back by Zelle; 0 when
+ * there is none. The draft can't take it off spending by itself (a plan line can't go below zero), so the guide says so.
+ */
+export const paidBackUnsorted = (map: MoneyMap) => Math.max(0, -(map.unsortedNetMonthly ?? 0));
 
 /** The share of spending in the money map that has a category; 1 when there is none yet. */
 export const sortedShare = (map: MoneyMap) => {

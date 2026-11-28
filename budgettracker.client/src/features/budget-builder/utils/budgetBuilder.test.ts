@@ -7,6 +7,7 @@ import {
   clearSavedDraft,
   newItemKey,
   OTHER_NAME,
+  paidBackUnsorted,
   pickPlan,
   sortedShare,
   planStamp,
@@ -152,6 +153,23 @@ describe('buildDraft', () => {
       ['Eating out', true],
       [OTHER_NAME, true],
     ]);
+  });
+});
+
+describe('unsorted spending and paybacks', () => {
+  it('keeps unsorted spending in a new draft even when it is under the usual minimum', () => {
+    // Zelle paybacks can bring the unsorted line down to a few dollars; dropping it would overstate what is left.
+    const fresh = buildDraft(null, map([line(4, 214), line(null, 18)]), CATEGORIES);
+    expect(fresh.everyday.map((i) => [i.name, i.amount, i.on])).toEqual([
+      ['Eating out', 210, true],
+      [OTHER_NAME, 20, true],
+    ]);
+  });
+
+  it('is what came back unsorted beyond what went out, else 0', () => {
+    expect(paidBackUnsorted({ ...MAP, unsortedNetMonthly: -150 })).toBe(150);
+    expect(paidBackUnsorted({ ...MAP, unsortedNetMonthly: 300 })).toBe(0);
+    expect(paidBackUnsorted(MAP)).toBe(0);
   });
 });
 

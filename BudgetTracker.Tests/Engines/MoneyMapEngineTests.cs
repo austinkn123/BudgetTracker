@@ -88,6 +88,22 @@ public class MoneyMapEngineTests
     }
 
     [Fact]
+    public void UnsortedNet_GoesNegative_WhenPaybacksExceedUnsortedSpend_AndTheLineIsDropped()
+    {
+        var rows = new[]
+        {
+            Row(null, -120m, new DateTime(2026, 6, 1), payee: "ATM"),
+            Row(null, 600m, new DateTime(2026, 6, 2), payee: "Zelle from Sam"), // a friend paying back dinner
+            Row(2, -1200m, new DateTime(2026, 6, 1), payee: "H-E-B")
+        };
+
+        var map = Build(null, rows);
+
+        Assert.Equal(-40m, map.UnsortedNetMonthly);
+        Assert.DoesNotContain(map.Lines, l => l.CategoryId is null);
+    }
+
+    [Fact]
     public void Income_ComesFromTheNewestActivePlan_AndActualsAverageOverTheWindow()
     {
         var older = Plan();
