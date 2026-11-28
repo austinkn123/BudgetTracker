@@ -108,7 +108,7 @@ export interface FlowGroup {
   lines: { name: string; amount: number }[];
 }
 
-/** A normal month's pay split into must-pay, flexible and saving, each with its planned lines. Empty groups drop out. */
+/** A normal month's pay split into must-pay, flexible and saving, each with its planned lines largest first. Empty groups drop out. */
 export const planFlow = (lines: MoneyMapLine[], income: number): FlowGroup[] => {
   const groups: FlowGroup[] = [];
   let planned = 0;
@@ -125,7 +125,7 @@ export const planFlow = (lines: MoneyMapLine[], income: number): FlowGroup[] => 
       label,
       amount,
       share: income > 0 ? amount / income : 0,
-      lines: group.map((l) => ({ name: l.name, amount: l.planMonthly })),
+      lines: group.map((l) => ({ name: l.name, amount: l.planMonthly })).sort((a, b) => b.amount - a.amount),
     });
   }
   const saving = income - planned;

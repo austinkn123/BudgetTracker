@@ -117,6 +117,18 @@ describe('planFlow', () => {
     ]);
   });
 
+  it('orders each group’s lines largest first', () => {
+    const groups = planFlow(
+      [
+        line({ name: 'Dog', bucket: 'Core', planMonthly: 140 }),
+        line({ name: 'Rent', bucket: 'Core', planMonthly: 1_650 }),
+        line({ name: 'Transit', bucket: 'Core', planMonthly: 130 }),
+      ],
+      4_750,
+    );
+    expect(groups[0].lines.map((l) => l.name)).toEqual(['Rent', 'Dog', 'Transit']);
+  });
+
   it('leaves out unplanned lines and groups with nothing planned', () => {
     const groups = planFlow(
       [line({ bucket: 'Core', planMonthly: 500 }), line({ bucket: null, planMonthly: 0 }), line({ bucket: 'Buffer', planMonthly: 0 })],
