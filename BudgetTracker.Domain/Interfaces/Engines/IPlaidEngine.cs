@@ -127,4 +127,7 @@ public interface IPlaidEngine
     /// <param name="activeItems">The user's active items, with their account snapshots. Any item with IsActive false is ignored.</param>
     /// <returns>True when the incoming item is already linked.</returns>
     bool IsAlreadyLinked(string institutionId, IReadOnlyList<PlaidAccountDto> incomingAccounts, IEnumerable<PlaidItem> activeItems);
+
+    /// <summary>Whether the user may start linking another bank, given how many active banks they already have.</summary>
+    Result CheckCanLinkAnotherBank(int activeBankCount, int maxBanksPerUser);
 }

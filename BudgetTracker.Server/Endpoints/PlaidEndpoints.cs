@@ -1,3 +1,4 @@
+using BudgetTracker.Domain.Engines;
 using BudgetTracker.Domain.Interfaces.Managers;
 using BudgetTracker.Domain.Interfaces.Utilities;
 using Microsoft.AspNetCore.Mvc;
@@ -23,7 +24,9 @@ public static class PlaidEndpoints
             var result = await manager.CreateLinkTokenAsync(currentUser.UserId, currentUser.CognitoSub);
             return result.IsSuccess
                 ? Results.Ok(new { linkToken = result.Value!.LinkToken, expiration = result.Value.Expiration })
-                : Results.Problem(detail: result.Error, statusCode: StatusCodes.Status502BadGateway);
+                : Results.Problem(detail: result.Error, statusCode: result.Error == PlaidEngine.BankLimitMessage
+                    ? StatusCodes.Status409Conflict
+                    : StatusCodes.Status502BadGateway);
         });
 
         plaidGroup.MapPost("/exchange-token", async (

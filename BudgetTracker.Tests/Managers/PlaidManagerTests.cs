@@ -89,6 +89,7 @@ public class PlaidManagerTests
     [Fact]
     public async Task CreateLinkToken_DelegatesToAccessorWithCognitoSub()
     {
+        _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(1)).ReturnsAsync([ChaseItem()]);
         var expected = new PlaidLinkTokenResult("link-sandbox-abc", DateTime.UtcNow.AddHours(4));
         _plaidAccessor.Setup(a => a.CreateLinkTokenAsync("cognito-sub-123", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
@@ -103,6 +104,7 @@ public class PlaidManagerTests
     [Fact]
     public async Task CreateLinkToken_AccessorThrows_ReturnsPlainLanguageFailure()
     {
+        _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(1)).ReturnsAsync([]);
         _plaidAccessor.Setup(a => a.CreateLinkTokenAsync(It.IsAny<string>(), null, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("network down"));
 
@@ -116,6 +118,7 @@ public class PlaidManagerTests
     [Fact]
     public async Task CreateLinkToken_AccessorThrows_LogsWarningWithTheException()
     {
+        _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(1)).ReturnsAsync([]);
         var plaidError = new PlaidApiException("INVALID_FIELD", "Plaid API error (status 400): INVALID_FIELD — bad field", HttpStatusCode.BadRequest);
         _plaidAccessor.Setup(a => a.CreateLinkTokenAsync(It.IsAny<string>(), null, It.IsAny<CancellationToken>()))
             .ThrowsAsync(plaidError);

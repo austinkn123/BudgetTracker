@@ -307,4 +307,11 @@ public class PlaidEngine : IPlaidEngine
         return Result<IReadOnlyList<PlaidItem>>.Success(
             items.Where(i => i.LastSyncedAt is null || i.LastSyncedAt < cutoff).ToList());
     }
+
+    /// <summary>The link-token failure when the user is at <see cref="PlaidOptions.MaxBanksPerUser"/>; the endpoint answers 409.</summary>
+    public const string BankLimitMessage = "You've linked the most banks allowed. Disconnect one in Settings to add another.";
+
+    /// <inheritdoc />
+    public Result CheckCanLinkAnotherBank(int activeBankCount, int maxBanksPerUser) =>
+        activeBankCount < maxBanksPerUser ? Result.Success() : Result.Failure(BankLimitMessage);
 }

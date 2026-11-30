@@ -27,4 +27,10 @@ public class PlaidOptions
 
     /// <summary>Interval (hours) for the backup sweep that re-syncs all active items. Default 6.</summary>
     public int SweepIntervalHours { get; set; } = 6;
+
+    /// <summary>
+    /// Most banks one user can have linked at once. Every linked bank is billed monthly in production, so this and
+    /// <see cref="Common.SignUpOptions.MaxUsers"/> cap the bill. Override with <c>/budgettracker/Plaid/MaxBanksPerUser</c>.
+    /// </summary>
+    public int MaxBanksPerUser { get; set; } = 2;
 }

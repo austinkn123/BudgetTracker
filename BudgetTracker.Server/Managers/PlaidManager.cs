@@ -78,6 +78,12 @@ public class PlaidManager(
         if (string.IsNullOrWhiteSpace(cognitoSub))
             return Result<PlaidLinkTokenResult>.Failure(MissingIdentityMessage);
 
+        // Checked before Plaid is called: a new link is a new monthly charge. Update mode (reconnect) is not limited.
+        var limit = engine.CheckCanLinkAnotherBank(
+            (await itemAccessor.GetAllActiveByUserIdAsync(userId)).Count, options.Value.MaxBanksPerUser);
+        if (!limit.IsSuccess)
+            return Result<PlaidLinkTokenResult>.Failure(limit.Error!);
+
         return await RequestLinkTokenAsync(cognitoSub, accessToken: null);
     }
 

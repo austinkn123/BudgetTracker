@@ -1247,4 +1247,19 @@ public class PlaidEngineTests
         Assert.Equal(("Expense", (int?)null), (after[4].TransactionType, after[4].TransferAccountId));
         AssertTransferLegsBalanced(after.Values.ToList(), "repro");
     }
+
+    [Theory]
+    [InlineData(0, 2, true)]
+    [InlineData(1, 2, true)]
+    [InlineData(2, 2, false)]
+    [InlineData(3, 2, false)]
+    [InlineData(0, 0, false)]
+    public void CheckCanLinkAnotherBank_AllowsOnlyBelowTheLimit(int activeBanks, int max, bool allowed)
+    {
+        var result = _sut.CheckCanLinkAnotherBank(activeBanks, max);
+
+        Assert.Equal(allowed, result.IsSuccess);
+        if (!allowed)
+            Assert.Equal(PlaidEngine.BankLimitMessage, result.Error);
+    }
 }
