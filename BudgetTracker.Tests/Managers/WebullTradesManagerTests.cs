@@ -75,7 +75,7 @@ public class WebullTradesManagerTests
     private static WebullConnectionView View(WebullState state) => new(state, [], null, false, null, null, false);
 
     private static IOptions<WebullOptions> Configured(bool configured = true) =>
-        Options.Create(configured ? new WebullOptions { AppKey = "key", AppSecret = "secret" } : new WebullOptions());
+        Options.Create(configured ? new WebullOptions { AppKey = "key", AppSecret = "secret", OwnerUserId = UserId } : new WebullOptions());
 
     private WebullTradesManager BuildSut(bool configured = true) =>
         new(_engine.Object, _syncEngine.Object, _tradesEngine.Object, _history.Object, _connections.Object, _orders.Object,

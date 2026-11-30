@@ -22,6 +22,15 @@ public class WebullOptions
     /// </summary>
     public string BaseUrl { get; set; } = "https://api.sandbox.webull.com";
 
-    /// <summary>True when both keys are present. When false, no card renders and no Webull call is made.</summary>
+    /// <summary>True when both keys are present. When false, no Webull call is made.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(AppKey) && !string.IsNullOrWhiteSpace(AppSecret);
+
+    /// <summary>
+    /// The app user the key belongs to (Users.Id). The key is one person's own Webull OpenAPI key, so nobody else may
+    /// use it: for anyone else Webull reads as not set up. Unset means nobody. On Lambda: <c>/budgettracker/Webull/OwnerUserId</c>.
+    /// </summary>
+    public int? OwnerUserId { get; set; }
+
+    /// <summary>True when the keys are present and <paramref name="userId"/> is their owner.</summary>
+    public bool IsAvailableTo(int userId) => IsConfigured && OwnerUserId == userId;
 }

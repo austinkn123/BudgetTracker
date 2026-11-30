@@ -211,7 +211,8 @@ Then:
 ## Sign-up
 
 Self sign-up is on for pool `us-east-2_SNf5BlMBR` (since 2026-11-28; it was off from 2026-10-10). Anyone can create
-an account at `/signup`, confirm it with the code Cognito emails, and link banks billed to your Plaid account. Cognito's
+an account at `/signup`, confirm it with the code Cognito emails, and link banks billed to your Plaid account, within
+the limits below. Cognito's
 default email sender allows about 50 emails a day. Turn it off again with the script below; the `/signup` page then
 fails at Cognito with "SignUp is not permitted for this user pool".
 
@@ -227,6 +228,27 @@ them back. Console alternative: Cognito → user pool → Sign-up → Self-servi
 
 The sign-up flow lives in `budgettracker.client/src/pages/SignUpPage.tsx` (details, then the emailed code, then
 straight into the app). Signing in to an account that was never confirmed sends a new code and opens that page.
+
+### Limits
+
+Strangers can sign up, so three limits keep the bill fixed. All three are SSM values read at cold start. Change one,
+then force fresh instances:
+
+| Limit | SSM parameter | Default | What happens at the limit |
+| --- | --- | --- | --- |
+| App users | `/budgettracker/SignUp/MaxUsers` | 50 | `/signup` shows "Sign-ups are closed". An account created anyway (old tab, direct Cognito call) gets no profile: every API call answers 403 and the app signs it out to `/signup`. |
+| Banks per user | `/budgettracker/Plaid/MaxBanksPerUser` | 2 | Linking another bank fails before Plaid is called (409). Reconnecting an existing bank still works. |
+| Webull | `/budgettracker/Webull/OwnerUserId` | unset | The key is your own Webull OpenAPI key, so only this `Users.Id` can use it. Everyone else (and everyone, while unset) sees Webull as not set up. |
+
+Worst case is MaxUsers � MaxBanksPerUser linked banks (100). Existing users and banks are never cut off.
+
+```bash
+aws ssm put-parameter --region us-east-2 --type String --overwrite   --name /budgettracker/SignUp/MaxUsers --value "50"
+aws lambda update-function-configuration --region us-east-2 --function-name budgettracker   --description "limits changed $(date +%s)"   # forces fresh instances
+```
+
+Set `MaxUsers` to `0` to stop new accounts at once without touching Cognito, or turn self sign-up off with the
+script above. Neither stops billing for banks already linked; those charge until they are disconnected.
 
 ## Going live (sandbox → real banks)
 

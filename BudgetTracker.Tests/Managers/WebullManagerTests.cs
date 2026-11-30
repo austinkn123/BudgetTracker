@@ -41,7 +41,7 @@ public class WebullManagerTests
         new(state, [], null, false, null, null, canVerify);
 
     private static IOptions<WebullOptions> Configured(bool configured = true) =>
-        Options.Create(configured ? new WebullOptions { AppKey = "key", AppSecret = "secret" } : new WebullOptions());
+        Options.Create(configured ? new WebullOptions { AppKey = "key", AppSecret = "secret", OwnerUserId = UserId } : new WebullOptions());
 
     private WebullManager BuildSut(bool configured = true) =>
         new(_engine.Object, _holdings.Object, _webull.Object, _connections.Object, Configured(configured), _logger.Object);
@@ -304,6 +304,26 @@ public class WebullManagerTests
 
         Assert.False(result.IsSuccess);
         Assert.False(string.IsNullOrWhiteSpace(result.Error));
+    }
+
+    [Fact]
+    public async Task Get_SomeoneOtherThanTheKeyOwner_SeesNotSetUpWithoutReadingAnything()
+    {
+        var view = View(WebullState.NotSetUp);
+        _engine.Setup(e => e.BuildView(false, null, IsUtcNow())).Returns(view);
+
+        Assert.Same(view, await BuildSut().GetAsync(OtherUserId));
+    }
+
+    [Fact]
+    public async Task StartVerification_SomeoneOtherThanTheKeyOwner_FailsWithoutCreatingAToken()
+    {
+        _engine.Setup(e => e.BuildView(false, null, IsUtcNow())).Returns(View(WebullState.NotSetUp));
+
+        var result = await BuildSut().StartVerificationAsync(OtherUserId);
+
+        Assert.False(result.IsSuccess);
+        _webull.Verify(w => w.CreateTokenAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

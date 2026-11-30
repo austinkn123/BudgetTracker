@@ -34,7 +34,7 @@ public class WebullTradesManager(
     {
         var started = _clock.GetTimestamp();
         var now = _clock.GetUtcNow().UtcDateTime;
-        if (!options.Value.IsConfigured)
+        if (!options.Value.IsAvailableTo(userId))
             return NotSetUp(now);
 
         var snapshot = await connections.GetAsync(userId);
@@ -51,7 +51,7 @@ public class WebullTradesManager(
     public async Task<WebullTradesView> GetTradesAsync(int userId, WebullRange range)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
-        return options.Value.IsConfigured
+        return options.Value.IsAvailableTo(userId)
             ? tradesEngine.BuildView(await StatusAsync(userId, now), await orders.GetOrdersAsync(userId), range, now)
             : tradesEngine.BuildView(NotSetUp(now), [], range, now);
     }

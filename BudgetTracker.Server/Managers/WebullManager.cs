@@ -23,7 +23,7 @@ public class WebullManager(
     public async Task<WebullConnectionView> GetAsync(int userId)
     {
         var now = DateTime.UtcNow;
-        return options.Value.IsConfigured
+        return options.Value.IsAvailableTo(userId)
             ? engine.BuildView(true, await connections.GetAsync(userId), now)
             : engine.BuildView(false, null, now);
     }
@@ -32,7 +32,7 @@ public class WebullManager(
     public async Task<WebullConnectionView> RefreshAsync(int userId)
     {
         var now = DateTime.UtcNow;
-        if (!options.Value.IsConfigured)
+        if (!options.Value.IsAvailableTo(userId))
             return engine.BuildView(false, null, now);
 
         var action = engine.DecideRefresh(await connections.GetAsync(userId), now);
@@ -70,7 +70,7 @@ public class WebullManager(
     public async Task<WebullHoldingsView> GetHoldingsAsync(int userId)
     {
         var view = await GetAsync(userId);
-        return holdingsEngine.BuildView(view, options.Value.IsConfigured ? await connections.GetSavedPortfolioAsync(userId) : []);
+        return holdingsEngine.BuildView(view, options.Value.IsAvailableTo(userId) ? await connections.GetSavedPortfolioAsync(userId) : []);
     }
 
     /// <inheritdoc />
