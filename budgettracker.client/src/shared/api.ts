@@ -35,10 +35,20 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       await signOut();
       window.location.href = '/login';
+    } else if (isSignUpsClosed(error)) {
+      // A new account past the user cap gets no profile, so nothing in the app can load for it.
+      await signOut();
+      window.location.href = '/signup';
     }
     return Promise.reject(error);
   }
 );
+
+/** The server's 403 for a signed-in account that arrived after the user cap was reached. */
+const isSignUpsClosed = (error: unknown): boolean =>
+  isAxiosError(error) &&
+  error.response?.status === 403 &&
+  (error.response.data as { title?: unknown } | undefined)?.title === 'Sign-ups are closed';
 
 /**
  * Logs just enough to find the matching CloudWatch line: method, path (no query string),

@@ -1,3 +1,4 @@
+using BudgetTracker.Domain.Engines;
 using BudgetTracker.Domain.Interfaces.Managers;
 using BudgetTracker.Domain.Interfaces.Utilities;
 
@@ -48,6 +49,8 @@ public class CognitoCurrentUserProvider(IHttpContextAccessor contextAccessor, IU
         var email = user.FindFirst("email")?.Value ?? throw new InvalidOperationException("Email claim not found");
 
         var result = userManager.GetOrProvisionByCognitoSubAsync(sub).GetAwaiter().GetResult();
+        if (result.Error == UserEngine.SignUpsClosedMessage)
+            throw new SignUpsClosedException();
         if (!result.IsSuccess)
             throw new InvalidOperationException($"Failed to provision user: {result.Error}");
 
@@ -56,3 +59,6 @@ public class CognitoCurrentUserProvider(IHttpContextAccessor contextAccessor, IU
         _email = email;
     }
 }
+
+/// <summary>A signed-in Cognito account has no profile and the user cap is reached. RequestUserMiddleware answers 403.</summary>
+public sealed class SignUpsClosedException() : Exception(UserEngine.SignUpsClosedMessage);

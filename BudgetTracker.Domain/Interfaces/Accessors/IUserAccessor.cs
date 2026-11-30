@@ -7,4 +7,5 @@ public interface IUserAccessor
     Task<User?> GetByIdAsync(int id);
     Task<User?> GetByCognitoSubAsync(string sub);
     Task<int> CreateAsync(User user);
+    Task<int> CountAsync();
 }

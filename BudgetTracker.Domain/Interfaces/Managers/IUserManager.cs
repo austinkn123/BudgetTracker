@@ -13,4 +13,7 @@ public interface IUserManager
 {
     Task<Result<User>> GetByIdAsync(int id);
     Task<Result<int>> GetOrProvisionByCognitoSubAsync(string sub);
+
+    /// <summary>True while new accounts can still get a profile (fewer users than the cap).</summary>
+    Task<bool> IsSignUpOpenAsync();
 }

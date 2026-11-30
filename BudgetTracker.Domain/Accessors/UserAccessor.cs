@@ -25,6 +25,8 @@ public class UserAccessor(BudgetTrackerDbContext context) : IUserAccessor
         }
     }
 
+    public Task<int> CountAsync() => context.Users.CountAsync();
+
     public async Task<User?> GetByIdAsync(int id)
     {
         return await context.Users

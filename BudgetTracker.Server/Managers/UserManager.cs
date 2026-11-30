@@ -3,10 +3,11 @@ using BudgetTracker.Domain.Interfaces.Accessors;
 using BudgetTracker.Domain.Interfaces.Engines;
 using BudgetTracker.Domain.Interfaces.Managers;
 using BudgetTracker.Domain.Models;
+using Microsoft.Extensions.Options;
 
 namespace BudgetTracker.Server.Managers;
 
-public class UserManager(IUserEngine engine, IUserAccessor accessor) : IUserManager
+public class UserManager(IUserEngine engine, IUserAccessor accessor, IOptions<SignUpOptions> signUp) : IUserManager
 {
     public async Task<Result<User>> GetByIdAsync(int id)
     {
@@ -22,7 +23,8 @@ public class UserManager(IUserEngine engine, IUserAccessor accessor) : IUserMana
         if (existingUser is not null)
             return Result<int>.Success(existingUser.Id);
 
-        var validationResult = engine.ValidateProvisioning(sub);
+        // ponytail: count-then-insert, so two first sign-ins at the same moment can land one over the cap. Fine at 50.
+        var validationResult = engine.ValidateProvisioning(sub, await accessor.CountAsync(), signUp.Value.MaxUsers);
         if (!validationResult.IsSuccess)
             return Result<int>.Failure(validationResult.Error!);
 
@@ -31,4 +33,7 @@ public class UserManager(IUserEngine engine, IUserAccessor accessor) : IUserMana
         var userId = await accessor.CreateAsync(newUser);
         return Result<int>.Success(userId);
     }
+
+    public async Task<bool> IsSignUpOpenAsync() =>
+        engine.IsSignUpOpen(await accessor.CountAsync(), signUp.Value.MaxUsers);
 }

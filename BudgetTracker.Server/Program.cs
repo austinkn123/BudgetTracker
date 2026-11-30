@@ -1,6 +1,7 @@
 using Amazon.Lambda.AspNetCoreServer.Hosting;
 using Amazon.Lambda.RuntimeSupport;
 using BudgetTracker.Domain.Accessors;
+using BudgetTracker.Domain.Common;
 using BudgetTracker.Domain.Data;
 using BudgetTracker.Domain.Engines;
 using BudgetTracker.Domain.Interfaces.Accessors;
@@ -70,6 +71,9 @@ builder.Services.Configure<WebullOptions>(builder.Configuration.GetSection(Webul
 builder.Services.AddHttpClient<IWebullAccessor, WebullAccessor>(client => client.Timeout = TimeSpan.FromSeconds(10));
 // Order history gets its own typed client, so the trades manager can never reach token creation (an SMS).
 builder.Services.AddHttpClient<IWebullOrderHistoryAccessor, WebullAccessor>(client => client.Timeout = TimeSpan.FromSeconds(10));
+
+// The user cap (deploy/README.md, "Sign-up").
+builder.Services.Configure<SignUpOptions>(builder.Configuration.GetSection(SignUpOptions.SectionName));
 
 // HTTP context accessor for Cognito claims extraction
 builder.Services.AddHttpContextAccessor();

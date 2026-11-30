@@ -1,3 +1,5 @@
+using BudgetTracker.Server.Utilities;
+using System.Net;
 using Amazon.Lambda.AspNetCoreServer;
 using Amazon.Lambda.Core;
 using BudgetTracker.Domain.Interfaces.Utilities;
@@ -109,6 +111,20 @@ public class RequestLogScopeTests
         Assert.Null(warning.Exception);
         Assert.Contains(nameof(InvalidOperationException), ObservabilityTestHost.Render(warning));
         Assert.DoesNotContain("Failed to provision user", ObservabilityTestHost.Render(warning));
+    }
+
+    [Fact]
+    public async Task Should_Answer403SignUpsClosed_When_NewAccountIsPastTheUserCap()
+    {
+        var currentUser = new Mock<ICurrentUserProvider>();
+        currentUser.SetupGet(u => u.UserId).Throws(new SignUpsClosedException());
+        await using var host = await StartHostAsync(currentUser.Object);
+
+        var response = await SendAsync(host, "/signed-in", correlationId: "corr-cap", sub: Sub);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("Sign-ups are closed", await response.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(host.Logs.GetSnapshot(), r => r.Message == LogMessage); // the endpoint never ran
     }
 
     [Fact]

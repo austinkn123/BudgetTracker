@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SignUpPage from './SignUpPage';
 
@@ -9,16 +10,20 @@ const confirmSignUp = vi.fn();
 const resendSignUpCode = vi.fn();
 const signIn = vi.fn();
 vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ signUp, confirmSignUp, resendSignUpCode, signIn }) }));
+const isSignUpOpen = vi.fn();
+vi.mock('../shared/services/user.service', () => ({ userService: { isSignUpOpen: () => isSignUpOpen() } }));
 
 const renderSignUp = (state?: { email: string }) =>
   render(
-    <MemoryRouter initialEntries={[{ pathname: '/signup', state }]}>
-      <Routes>
-        <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/" element={<p>Home</p>} />
-        <Route path="/login" element={<p>Login</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[{ pathname: '/signup', state }]}>
+        <Routes>
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/" element={<p>Home</p>} />
+          <Route path="/login" element={<p>Login</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const fillDetails = async (user: ReturnType<typeof userEvent.setup>, password = 'Hunter22!') => {
@@ -29,7 +34,19 @@ const fillDetails = async (user: ReturnType<typeof userEvent.setup>, password = 
 };
 
 describe('SignUpPage', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    isSignUpOpen.mockResolvedValue(true);
+  });
+
+  it('shows sign-ups are closed, with no form, once the user cap is reached', async () => {
+    isSignUpOpen.mockResolvedValue(false);
+    renderSignUp();
+
+    expect(await screen.findByText('Sign-ups are closed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+  });
 
   it('creates the account, confirms the emailed code and signs straight in', async () => {
     const user = userEvent.setup();

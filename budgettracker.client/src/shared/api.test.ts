@@ -106,6 +106,18 @@ describe('api failure handling', () => {
     expect(window.location.href).toBe('/login');
   });
 
+  it('on the sign-ups-closed 403 signs out and sends the account to /signup', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(signOut).mockClear();
+    vi.stubGlobal('location', { href: 'http://localhost/' });
+    respondWith(403, {}, { title: 'Sign-ups are closed', status: 403 });
+
+    await expect(api.get('/users/me')).rejects.toThrow();
+
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(window.location.href).toBe('/signup');
+  });
+
   it('does not sign out on a non-401 failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(signOut).mockClear();

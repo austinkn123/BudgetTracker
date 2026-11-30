@@ -17,6 +17,11 @@ public static class UserEndpoints
             return Results.Ok(new UserProfile(user.Id, currentUser.Email, user.CreatedAt));
         });
 
+        // Anonymous: the sign-up page asks before showing its form. Only a yes/no, never the count.
+        userGroup.MapGet("/signup-status", async (IUserManager manager) =>
+            Results.Ok(new { open = await manager.IsSignUpOpenAsync() }))
+            .AllowAnonymous();
+
         return userGroup;
     }
 }

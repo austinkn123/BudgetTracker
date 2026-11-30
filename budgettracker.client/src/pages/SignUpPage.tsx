@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
+import { useQuery } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, Button, Input } from '../shared/components/ui';
 import AuthLayout from './AuthLayout';
 import { useAuth } from '../auth/useAuth';
+import { userService } from '../shared/services/user.service';
 import {
   mfaCodeSchema,
   signUpSchema,
@@ -29,6 +31,8 @@ const SignUpPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The form shows while this loads; the server enforces the cap either way.
+  const { data: isOpen } = useQuery({ queryKey: ['signup-status'], queryFn: userService.isSignUpOpen });
 
   const detailsForm = useForm<SignUpFormData>({
     resolver: zodResolver(signUpSchema),
@@ -110,6 +114,26 @@ const SignUpPage = () => {
     );
   }
 
+  const signInLink = (
+    <p className="text-center text-sm text-ink-muted">
+      Already have an account?{' '}
+      <Link to="/login" className="touch-target font-semibold text-primary hover:text-primary-dark">
+        Sign in
+      </Link>
+    </p>
+  );
+
+  if (isOpen === false) {
+    return (
+      <AuthLayout
+        title="Sign-ups are closed"
+        description="BudgetTracker has all the accounts it can take right now. Check back later."
+      >
+        {signInLink}
+      </AuthLayout>
+    );
+  }
+
   return (
     <AuthLayout title="Create your account" description="Link a bank and see where a normal month goes.">
       {error && <Alert severity="error" message={error} />}
@@ -147,12 +171,7 @@ const SignUpPage = () => {
         </div>
       </form>
 
-      <p className="text-center text-sm text-ink-muted">
-        Already have an account?{' '}
-        <Link to="/login" className="touch-target font-semibold text-primary hover:text-primary-dark">
-          Sign in
-        </Link>
-      </p>
+      {signInLink}
     </AuthLayout>
   );
 };
