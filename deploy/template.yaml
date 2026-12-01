@@ -30,11 +30,20 @@ Parameters:
     Default: 0
     MinValue: 0
     Description: Monthly AWS cost (USD) that triggers a budget email at 80% and 100%. 0 creates no budget.
+  ReservedConcurrency:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: >
+      Most copies of the app Lambda that may run at once; extra requests get a 429 instead of more billed
+      invocations. Caps cost if the public Function URL is flooded (each rejected request is still an invocation).
+      0 sets no cap. AWS refuses any value on accounts whose concurrency limit is 10 (new accounts often are).
 
 Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
   HasBudget: !Not [!Equals [!Ref MonthlyBudgetUsd, 0]]
   HasBudgetAndEmail: !And [!Condition HasAlertEmail, !Condition HasBudget]
+  HasReservedConcurrency: !Not [!Equals [!Ref ReservedConcurrency, 0]]
 
 Resources:
   BudgetTrackerFunction:
@@ -48,6 +57,7 @@ Resources:
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 30
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
       # Lambda traces each invocation with X-Ray (duration, cold-start time). SAM adds the X-Ray write permissions to
       # the role. No X-Ray SDK is used in the app; each log line carries the trace ID as XRayTraceId instead.
       Tracing: Active

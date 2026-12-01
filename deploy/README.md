@@ -187,6 +187,12 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --region us-east-2 --type SecureString 
 unset secret
 ```
 
+The Worker also caps each client IP at 300 forwarded requests a minute (`API_LIMITER` in `wrangler.jsonc`) and answers
+the rest with 429, so a flood through Cloudflare never reaches the Lambda. It needs Wrangler 4.36 or later. If
+`wrangler deploy` rejects the `ratelimits` block on your plan, delete the block: `worker.js` skips the check without it.
+Requests sent straight to the Function URL still each cost an invocation (and get a 403). To cap that too, pass
+`ReservedConcurrency` (for example 10) to `sam deploy`. AWS rejects it on accounts whose concurrency limit is 10.
+
 Order matters: deploy the Worker first (an extra header is harmless), then `sam deploy` or restart the Lambda so it
 rereads SSM and starts enforcing. To rotate, repeat all of it. Requests fail with 403 between the two steps.
 Without the SSM parameter (local dev, tests) the check is off.
