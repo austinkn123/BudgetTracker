@@ -32,7 +32,7 @@ REGION=us-east-2
 
 aws ssm put-parameter --region $REGION --type SecureString --overwrite \
   --name /budgettracker/ConnectionStrings/BudgetTrackerConnection \
-  --value "Host=<neon-host>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require"
+  --value "Host=<neon-host>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=VerifyFull"
 
 aws ssm put-parameter --region $REGION --type SecureString --overwrite \
   --name /budgettracker/Plaid/ClientId --value "<plaid-client-id>"
@@ -83,7 +83,7 @@ Run this from the repo root. It applies every migration in `BudgetTracker.Domain
 ```bash
 dotnet ef database update \
   --project BudgetTracker.Domain --startup-project BudgetTracker.Server \
-  --connection "Host=<neon-host>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require"
+  --connection "Host=<neon-host>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=VerifyFull"
 ```
 
 ## 3. Build the Lambda package

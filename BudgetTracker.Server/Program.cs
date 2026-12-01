@@ -42,8 +42,9 @@ builder.AddBudgetTrackerObservability();
 builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
 
 // Add services to the container.
+// SSL Mode=Require is upgraded to VerifyFull, so the Neon connection checks the server certificate (DatabaseTls).
 builder.Services.AddDbContext<BudgetTrackerDbContext>((services, options) =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("BudgetTrackerConnection"))
+    options.UseNpgsql(DatabaseTls.VerifyServerCertificate(builder.Configuration.GetConnectionString("BudgetTrackerConnection")))
         // Warns on slow commands without logging SQL text or parameters (project-docs/observability.md).
         .AddInterceptors(services.GetRequiredService<SlowQueryInterceptor>()));
 
