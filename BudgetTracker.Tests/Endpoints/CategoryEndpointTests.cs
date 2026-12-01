@@ -29,7 +29,7 @@ public class CategoryEndpointTests
     {
         _manager.Setup(m => m.CreateAsync(It.Is<Category>(c => c.UserId == 5))).ReturnsAsync(Result<int>.Success(12));
 
-        var result = await CategoryEndpoints.CreateAsync(new Category { Name = "Food" }, _manager.Object, _currentUser.Object);
+        var result = await CategoryEndpoints.CreateAsync(new CategoryRequest { Name = "Food" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status201Created, EndpointAssert.StatusOf(result));
     }
@@ -39,7 +39,7 @@ public class CategoryEndpointTests
     {
         _manager.Setup(m => m.CreateAsync(It.IsAny<Category>())).ReturnsAsync(Result<int>.Failure(Duplicate));
 
-        var result = await CategoryEndpoints.CreateAsync(new Category { Name = "Food" }, _manager.Object, _currentUser.Object);
+        var result = await CategoryEndpoints.CreateAsync(new CategoryRequest { Name = "Food" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
         Assert.Equal(Duplicate, EndpointAssert.ErrorOf(result));
@@ -50,7 +50,7 @@ public class CategoryEndpointTests
     {
         _manager.Setup(m => m.UpdateAsync(It.IsAny<Category>())).ReturnsAsync(Result<bool>.Failure(Duplicate));
 
-        var result = await CategoryEndpoints.UpdateAsync(8, new Category { Id = 8, Name = "Food" }, _manager.Object, _currentUser.Object);
+        var result = await CategoryEndpoints.UpdateAsync(8, new CategoryRequest { Id = 8, Name = "Food" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
         Assert.Equal(Duplicate, EndpointAssert.ErrorOf(result));
@@ -61,7 +61,7 @@ public class CategoryEndpointTests
     {
         _manager.Setup(m => m.UpdateAsync(It.IsAny<Category>())).ReturnsAsync(Result<bool>.Failure("Category not found"));
 
-        var result = await CategoryEndpoints.UpdateAsync(8, new Category { Id = 8, Name = "Food" }, _manager.Object, _currentUser.Object);
+        var result = await CategoryEndpoints.UpdateAsync(8, new CategoryRequest { Id = 8, Name = "Food" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status404NotFound, EndpointAssert.StatusOf(result));
     }
@@ -69,7 +69,7 @@ public class CategoryEndpointTests
     [Fact]
     public async Task Update_IdMismatch_Returns400WithErrorBody()
     {
-        var result = await CategoryEndpoints.UpdateAsync(8, new Category { Id = 9, Name = "Food" }, _manager.Object, _currentUser.Object);
+        var result = await CategoryEndpoints.UpdateAsync(8, new CategoryRequest { Id = 9, Name = "Food" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
         Assert.Equal("ID mismatch", EndpointAssert.ErrorOf(result));

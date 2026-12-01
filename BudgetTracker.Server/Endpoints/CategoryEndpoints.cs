@@ -6,6 +6,20 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BudgetTracker.Server.Endpoints;
 
+/// <summary>
+/// Body of a category create or update. Only these fields bind: a body is never bound to the <see cref="Category"/>
+/// entity, so nested objects (<c>transactions</c>, <c>user</c>) can't ride along into EF's insert. <see cref="Id"/> is
+/// read by update only, which checks it against the route. A null <see cref="PlaidCategoryPrimary"/> means "not
+/// supplied" on update (keep it); an empty string clears it.
+/// </summary>
+public sealed record CategoryRequest
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string CategoryType { get; init; } = "Expense";
+    public string? PlaidCategoryPrimary { get; init; }
+}
+
 public static class CategoryEndpoints
 {
     public static IEndpointRouteBuilder MapCategoryEndpoints(this IEndpointRouteBuilder categoryGroup)
@@ -64,16 +78,16 @@ public static class CategoryEndpoints
     /// <c>POST /api/categories</c> — creates a category for the current user. 201 on success; 400 with <c>{ error }</c>
     /// on a validation failure such as a duplicate name.
     /// </summary>
-    /// <param name="category">The category to create.</param>
+    /// <param name="request">The category to create. Any id in it is ignored.</param>
     /// <param name="manager">Category workflow.</param>
     /// <param name="currentUser">The authenticated user.</param>
     /// <returns>The HTTP result.</returns>
     public static async Task<IResult> CreateAsync(
-        [FromBody] Category category,
+        [FromBody] CategoryRequest request,
         ICategoryManager manager,
         ICurrentUserProvider currentUser)
     {
-        category.UserId = currentUser.UserId;
+        var category = ToCategory(request with { Id = 0 }, currentUser.UserId);
         var result = await manager.CreateAsync(category);
         return result.IsSuccess
             ? Results.Created($"/api/categories/{result.Value}", category)
@@ -84,21 +98,21 @@ public static class CategoryEndpoints
     /// <c>PUT /api/categories/{id}</c> — updates one of the current user's categories. 200 on success; 404 when the
     /// category does not exist; 400 with <c>{ error }</c> on a validation failure such as a duplicate name.
     /// </summary>
-    /// <param name="id">The route id; must match <paramref name="category"/>.Id.</param>
-    /// <param name="category">The updated category.</param>
+    /// <param name="id">The route id; must match <paramref name="request"/>.Id.</param>
+    /// <param name="request">The updated category.</param>
     /// <param name="manager">Category workflow.</param>
     /// <param name="currentUser">The authenticated user.</param>
     /// <returns>The HTTP result.</returns>
     public static async Task<IResult> UpdateAsync(
         int id,
-        [FromBody] Category category,
+        [FromBody] CategoryRequest request,
         ICategoryManager manager,
         ICurrentUserProvider currentUser)
     {
-        if (id != category.Id)
+        if (id != request.Id)
             return Results.BadRequest(new { error = "ID mismatch" });
 
-        category.UserId = currentUser.UserId;
+        var category = ToCategory(request, currentUser.UserId);
         var result = await manager.UpdateAsync(category);
         if (result.IsSuccess)
             return Results.Ok(category);
@@ -107,4 +121,14 @@ public static class CategoryEndpoints
             ? Results.NotFound()
             : Results.BadRequest(new { error = result.Error });
     }
+
+    /// <summary>A fresh entity from the request's plain fields; the owner always comes from the signed-in user.</summary>
+    private static Category ToCategory(CategoryRequest request, int userId) => new()
+    {
+        Id = request.Id,
+        UserId = userId,
+        Name = request.Name,
+        CategoryType = request.CategoryType,
+        PlaidCategoryPrimary = request.PlaidCategoryPrimary,
+    };
 }

@@ -29,7 +29,7 @@ public class BudgetPlanEndpointTests
     {
         _manager.Setup(m => m.CreateAsync(It.IsAny<BudgetPlan>(), 5)).ReturnsAsync(Result<int>.Success(3));
 
-        var result = await BudgetPlanEndpoints.CreateAsync(new BudgetPlan { Name = "Baseline" }, _manager.Object, _currentUser.Object);
+        var result = await BudgetPlanEndpoints.CreateAsync(new BudgetPlanRequest { Name = "Baseline" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status201Created, EndpointAssert.StatusOf(result));
     }
@@ -39,7 +39,7 @@ public class BudgetPlanEndpointTests
     {
         _manager.Setup(m => m.CreateAsync(It.IsAny<BudgetPlan>(), 5)).ReturnsAsync(Result<int>.Failure(Duplicate));
 
-        var result = await BudgetPlanEndpoints.CreateAsync(new BudgetPlan { Name = "Baseline" }, _manager.Object, _currentUser.Object);
+        var result = await BudgetPlanEndpoints.CreateAsync(new BudgetPlanRequest { Name = "Baseline" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
         Assert.Equal(Duplicate, EndpointAssert.ErrorOf(result));
@@ -50,7 +50,7 @@ public class BudgetPlanEndpointTests
     {
         _manager.Setup(m => m.UpdateAsync(It.IsAny<BudgetPlan>(), 5)).ReturnsAsync(Result<bool>.Failure(Duplicate));
 
-        var result = await BudgetPlanEndpoints.UpdateAsync(7, new BudgetPlan { Id = 7, Name = "Baseline" }, _manager.Object, _currentUser.Object);
+        var result = await BudgetPlanEndpoints.UpdateAsync(7, new BudgetPlanRequest { Id = 7, Name = "Baseline" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
         Assert.Equal(Duplicate, EndpointAssert.ErrorOf(result));
@@ -61,7 +61,7 @@ public class BudgetPlanEndpointTests
     {
         _manager.Setup(m => m.UpdateAsync(It.IsAny<BudgetPlan>(), 5)).ReturnsAsync(Result<bool>.Failure("Budget plan not found"));
 
-        var result = await BudgetPlanEndpoints.UpdateAsync(7, new BudgetPlan { Id = 7, Name = "Baseline" }, _manager.Object, _currentUser.Object);
+        var result = await BudgetPlanEndpoints.UpdateAsync(7, new BudgetPlanRequest { Id = 7, Name = "Baseline" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status404NotFound, EndpointAssert.StatusOf(result));
     }
@@ -69,7 +69,7 @@ public class BudgetPlanEndpointTests
     [Fact]
     public async Task Update_IdMismatch_Returns400WithErrorBody()
     {
-        var result = await BudgetPlanEndpoints.UpdateAsync(7, new BudgetPlan { Id = 8, Name = "Baseline" }, _manager.Object, _currentUser.Object);
+        var result = await BudgetPlanEndpoints.UpdateAsync(7, new BudgetPlanRequest { Id = 8, Name = "Baseline" }, _manager.Object, _currentUser.Object);
 
         Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
         Assert.Equal("ID mismatch", EndpointAssert.ErrorOf(result));
