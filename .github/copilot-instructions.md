@@ -3,7 +3,7 @@
 You are an expert developer working on the BudgetTracker application. This project uses a specific tech stack and architectural patterns that you must follow.
 
 ## Tech Stack
-- **Backend**: .NET 9, ASP.NET Core Minimal APIs
+- **Backend**: .NET 10, ASP.NET Core Minimal APIs
 - **Frontend**: React + TypeScript + Vite
 - **Styling**: Tailwind CSS + Radix primitives (design tokens in `budgettracker.client/src/shared/theme/`)
 - **Forms/Validation**: React Hook Form + Zod (`@hookform/resolvers`)

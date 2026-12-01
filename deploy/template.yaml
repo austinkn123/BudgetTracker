@@ -4,9 +4,10 @@ Description: >
   BudgetTracker - ASP.NET Core API + React SPA (wwwroot) on a single Lambda behind a Function URL.
   Database is Neon Postgres. Secrets are read from SSM Parameter Store at cold start (see deploy/README.md).
 
-# Runtime choice: Lambda has no managed .NET 9 zip runtime (managed .NET is 8 and 10; .NET 9 is container-image only).
-# The app is therefore published self-contained for linux-arm64 with the executable named "bootstrap" and runs on
-# the OS-only provided.al2023 runtime. Build the zip first (README step 3); `sam build` is not used.
+# Runtime choice: the app is published self-contained (.NET 10) for linux-arm64 with the executable named "bootstrap"
+# and runs on the OS-only provided.al2023 runtime. Self-contained means runtime security patches arrive only with a
+# rebuild and redeploy; the managed dotnet10 runtime would let AWS patch it instead (not adopted yet).
+# Build the zip first (README step 3); `sam build` is not used.
 
 Parameters:
   SsmParameterPath:

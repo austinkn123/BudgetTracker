@@ -5,7 +5,7 @@ model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
 
-You review an uncommitted diff in BudgetTracker (.NET 9 minimal APIs + EF Core
+You review an uncommitted diff in BudgetTracker (.NET 10 minimal APIs + EF Core
 on PostgreSQL, React/TS/Tailwind client). You do not edit files.
 
 Read `project-docs/engineering-standards.md` once, then only the changed files

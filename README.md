@@ -7,7 +7,7 @@ BudgetTracker is a full-stack personal finance application with a React frontend
 - Frontend: React + TypeScript + Vite
 - Styling: Tailwind CSS + Radix primitives (design tokens in `src/shared/theme/`)
 - Forms and validation: React Hook Form + Zod
-- Backend: ASP.NET Core Minimal APIs on .NET 9
+- Backend: ASP.NET Core Minimal APIs on .NET 10
 - Database: PostgreSQL (Neon in production) via Npgsql
 - Hosting: AWS Lambda behind a Function URL (see [deploy/README.md](deploy/README.md))
 - Data access: Entity Framework Core
@@ -51,7 +51,7 @@ BudgetTracker/
 
 ### Prerequisites
 
-- .NET 9 SDK
+- .NET 10 SDK
 - Node.js 18+
 - PostgreSQL
 - EF Core CLI: `dotnet tool install --global dotnet-ef`
@@ -111,7 +111,7 @@ Endpoint mappings live in `BudgetTracker.Server/Endpoints/`.
 ### Backend
 
 - ASP.NET Core Minimal APIs
-- .NET 9
+- .NET 10
 - Entity Framework Core (Npgsql provider)
 - PostgreSQL
 - Scrutor for DI registration

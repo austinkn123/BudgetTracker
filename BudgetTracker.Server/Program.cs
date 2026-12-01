@@ -184,8 +184,8 @@ app.UseAuthentication();
 app.UseBudgetTrackerRequestUser();
 app.UseAuthorization();
 
+// AddOpenApi documents every endpoint on its own since .NET 10; WithOpenApi() is deprecated (ASPDEPR002).
 var apiGroup = app.MapGroup("/api")
-    .WithOpenApi()
     .RequireAuthorization();
 
 var transactionGroup = apiGroup.MapGroup("/transactions")

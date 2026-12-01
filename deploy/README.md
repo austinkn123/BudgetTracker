@@ -6,7 +6,7 @@ and forwards the API to the function (step 6).
 
 | Piece | Choice | Why |
 |---|---|---|
-| Runtime | `provided.al2023`, arm64, self-contained .NET 9, executable named `bootstrap` | Lambda has no managed .NET 9 zip runtime (managed .NET is 8 and 10). |
+| Runtime | `provided.al2023`, arm64, self-contained .NET 10, executable named `bootstrap` | Chosen when Lambda had no managed .NET 9 runtime. A self-contained runtime is patched only by rebuilding and redeploying, so do that after each .NET patch release. |
 | Front door | Lambda Function URL, `AuthType: NONE` | Auth happens in the app: Cognito JWT on `/api`, Plaid-signed JWT on the webhook. |
 | Secrets | SSM Parameter Store under `/budgettracker`, read at cold start | CloudFormation can't put `ssm-secure` (SecureString) values into Lambda environment variables. |
 | Background sync | Disabled on Lambda | The client calls `POST /api/plaid/sync?staleAfterHours=N` instead of the hosted sweep. |
@@ -16,7 +16,7 @@ and forwards the API to the function (step 6).
 
 - AWS CLI v2, configured for your account (`aws configure`)
 - AWS SAM CLI (a recent version — it creates both Function URL permissions Lambda now requires)
-- .NET 9 SDK, `dotnet-ef`, and Amazon.Lambda.Tools: `dotnet tool install -g Amazon.Lambda.Tools`
+- .NET 10 SDK, `dotnet-ef`, and Amazon.Lambda.Tools: `dotnet tool install -g Amazon.Lambda.Tools`
 - Node/npm. Packaging runs the client's `npm run build` through the `.esproj`, so the client must compile.
 - A Neon project. Use the **direct** (non-pooler) connection string.
 - The client's Cognito settings, which are baked in at build time. See step 3.
@@ -105,7 +105,7 @@ update both this file and `appsettings.json` (or its SSM override), then rebuild
 
 ```bash
 cd BudgetTracker.Server
-dotnet lambda package -c Release -f net9.0 --function-architecture arm64 \
+dotnet lambda package -c Release -f net10.0 --function-architecture arm64 \
   --msbuild-parameters "--self-contained true -p:LambdaCustomRuntime=true -p:DebugType=None" \
   --output-package ../deploy/artifacts/budgettracker.zip
 cd ..
