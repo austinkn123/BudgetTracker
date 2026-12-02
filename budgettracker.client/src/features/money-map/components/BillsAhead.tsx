@@ -34,9 +34,10 @@ const BillsAhead = ({ upcoming, setAside, today }: BillsAheadProps) => {
           Add yearly bills (insurance, HOA, registration) to your plan as Annual lines and they will show here.
         </p>
       ) : (
-        <ol className="grid grid-cols-4 gap-y-6 sm:grid-cols-6 lg:grid-cols-12" aria-label="Next 12 months">
+        // Three months to a row on a phone: at four, a bill's box is narrower than its amount.
+        <ol className="grid grid-cols-3 gap-y-6 sm:grid-cols-6 lg:grid-cols-12" aria-label="Next 12 months">
           {months.map(({ month, items }) => (
-            <li key={month.toISOString()} className="flex flex-col items-center gap-2 px-1">
+            <li key={month.toISOString()} className="flex min-w-0 flex-col items-center gap-2 px-1">
               <span className={cn('text-xs', items.length ? 'font-semibold text-ink' : 'text-ink-muted')}>
                 {format(month, month.getMonth() === 0 || month === months[0].month ? 'MMM ’yy' : 'MMM')}
               </span>
@@ -49,7 +50,7 @@ const BillsAhead = ({ upcoming, setAside, today }: BillsAheadProps) => {
                     item.kind === 'Bill' ? 'border-warning/50 bg-warning-subtle' : 'border-success/50 bg-success-subtle',
                   )}
                 >
-                  <p className={cn('text-2xs leading-tight', item.kind === 'Bill' ? 'text-warning-dark' : 'text-success-dark')}>
+                  <p className={cn('break-words text-2xs leading-tight', item.kind === 'Bill' ? 'text-warning-dark' : 'text-success-dark')}>
                     {item.label} · {format(new Date(item.date), 'MMM d')}
                   </p>
                   <p className="numeric text-sm font-semibold text-ink">

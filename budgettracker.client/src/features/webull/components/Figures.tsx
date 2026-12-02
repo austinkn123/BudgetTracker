@@ -54,9 +54,10 @@ interface StatProps {
  * passing "$0" would read as a real balance.
  */
 export const Stat = ({ label, figure, detail }: StatProps) => (
-  <div className="bg-background px-5 py-4">
+  // Two to a row on a phone leaves ~130px per figure, so it steps down a size there to fit cents.
+  <div className="min-w-0 bg-background px-4 py-4 sm:px-5">
     <dt className={overlineClass}>{label}</dt>
-    <dd className="numeric mt-1.5 text-[26px] font-semibold leading-none tracking-[-0.03em] text-ink">
+    <dd className="numeric mt-1.5 break-words text-[22px] font-semibold leading-none tracking-[-0.03em] text-ink sm:text-[26px]">
       {figure}
     </dd>
     {detail && <dd className="mt-1.5 text-xs text-ink-muted">{detail}</dd>}

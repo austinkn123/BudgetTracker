@@ -27,7 +27,7 @@ const StatFigure = ({ stat }: { stat: Stat }) => {
   return (
     <dd
       className={cn(
-        'numeric mt-1.5 text-[26px] font-semibold leading-none tracking-[-0.03em]',
+        'numeric mt-1.5 break-words text-[22px] font-semibold leading-none tracking-[-0.03em] sm:text-[26px]',
         TONE[stat.tone ?? 'default'],
       )}
     >
@@ -47,7 +47,8 @@ const StatFigure = ({ stat }: { stat: Stat }) => {
 const StatStrip = ({ stats }: StatStripProps) => (
   <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border-subtle lg:grid-cols-4">
     {stats.map((stat) => (
-      <div key={stat.label} className="bg-background px-5 py-4">
+      // Two to a row on a phone: a smaller figure and padding there keep six-figure amounts whole.
+      <div key={stat.label} className="min-w-0 bg-background px-4 py-4 sm:px-5">
         <dt className="text-2xs font-semibold uppercase tracking-[0.08em] text-ink-muted">
           {stat.label}
         </dt>
