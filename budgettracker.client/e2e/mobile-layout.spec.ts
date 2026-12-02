@@ -9,6 +9,7 @@ const PAGES = [
   { path: '/budget/guide', name: 'Budget guide', ready: 'Change your monthly budget' },
   { path: '/transactions', name: 'Transactions', ready: 'Groceries' },
   { path: '/investments', name: 'Investments', ready: 'Holdings' },
+  { path: '/investments?tab=trades', name: 'Investments trades', ready: 'Closed trades' },
   { path: '/settings', name: 'Settings', ready: 'Rules' },
 ] as const;
 
@@ -20,8 +21,57 @@ const verticallyScrollingRows = (page: Page) =>
       .map((el) => `${el.getAttribute('aria-label') ?? el.getAttribute('role')} ${el.scrollHeight}>${el.clientHeight}`),
   );
 
+// clientWidth, not innerWidth: on a phone, content wider than the screen zooms the page out and
+// innerWidth grows to match it, so the old check could never fail.
 const horizontalOverflow = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/**
+ * Text cut short: ellipsized or clipped by its own box, cut by a line clamp, spilling out of its box,
+ * or clipped by a parent. Rows that scroll sideways on purpose (option rows) aren't counted.
+ */
+const clippedText = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const range = document.createRange();
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+      if (el.closest('.sr-only, [aria-hidden="true"], .tsqd-parent-container')) continue;
+      const texts = Array.from(el.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+      const box = el.getBoundingClientRect();
+      if (!texts.length || box.width === 0 || box.height === 0) continue;
+      const style = getComputedStyle(el);
+      const label = `"${el.textContent!.trim().slice(0, 40)}"`;
+      if (style.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) {
+        found.push(`${label} cut off`);
+        continue;
+      }
+      if (style.webkitLineClamp !== 'none' && style.webkitLineClamp && el.scrollHeight > el.clientHeight + 1) {
+        found.push(`${label} clamped`);
+        continue;
+      }
+      let left = Infinity;
+      let right = -Infinity;
+      for (const text of texts) {
+        range.selectNodeContents(text);
+        const r = range.getBoundingClientRect();
+        if (r.width === 0) continue;
+        left = Math.min(left, r.left);
+        right = Math.max(right, r.right);
+      }
+      if (right === -Infinity) continue;
+      if (right > box.right + 2 || left < box.left - 2) found.push(`${label} spills out of its box`);
+      for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+        const overflow = getComputedStyle(parent).overflowX;
+        if (overflow === 'visible') continue;
+        const clip = parent.getBoundingClientRect();
+        if (overflow !== 'auto' && overflow !== 'scroll' && (right > clip.right + 2 || left < clip.left - 2)) {
+          found.push(`${label} clipped by a parent`);
+        }
+        break;
+      }
+    }
+    return found;
+  });
 
 /** Visible controls smaller than 44×44, for the audit. */
 const smallTapTargets = (page: Page) =>
@@ -38,13 +88,12 @@ const smallTapTargets = (page: Page) =>
       .map(({ el, r }) => `${el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || el.tagName} ${Math.round(r.width)}x${Math.round(r.height)}`),
   );
 
-/** Screenshot and tap-target list for the audit; also written to E2E_AUDIT_DIR when set, for review outside the report. */
-const record = async (page: Page, testInfo: TestInfo, label: string) => {
-  // Measure first: in Chromium a full-page screenshot resets the touch emulation, so (pointer: coarse) stops
-  // matching for the rest of the test and touch-target sizes would read as their visual size.
-  // Let entrance animations settle: a card still mid rise-in (translateY) reports its controls at
-  // 43.9998px, so the check passed or failed on timing. Infinite ones (spinners) never finish, so skip them.
-  await page.evaluate(() =>
+/**
+ * Lets entrance animations settle: a card still mid rise-in (translateY) reports its controls at
+ * 43.9998px, so the check passed or failed on timing. Infinite ones (spinners) never finish, so skip them.
+ */
+const settle = (page: Page) =>
+  page.evaluate(() =>
     Promise.all(
       document
         .getAnimations()
@@ -52,6 +101,12 @@ const record = async (page: Page, testInfo: TestInfo, label: string) => {
         .map((a) => a.finished.catch(() => undefined)),
     ),
   );
+
+/** Screenshot and tap-target list for the audit; also written to E2E_AUDIT_DIR when set, for review outside the report. */
+const record = async (page: Page, testInfo: TestInfo, label: string) => {
+  // Measure first: in Chromium a full-page screenshot resets the touch emulation, so (pointer: coarse) stops
+  // matching for the rest of the test and touch-target sizes would read as their visual size.
+  await settle(page);
   const small = await smallTapTargets(page);
   const taps = small.join('\n');
   const shot = await page.screenshot({ fullPage: true });
@@ -75,13 +130,16 @@ for (const target of PAGES) {
     await expect(page.getByText(target.ready).first()).toBeVisible();
     await expect(page.getByRole('status', { name: 'Loading page' })).toHaveCount(0);
 
+    await settle(page);
     const overflow = await horizontalOverflow(page);
     const wobbling = await verticallyScrollingRows(page);
+    const clipped = await clippedText(page);
     const small = await record(page, testInfo, target.name);
 
     expect(overflow).toBeLessThanOrEqual(0);
     expect(wobbling).toEqual([]);
     expect(small).toEqual([]);
+    expect(clipped).toEqual([]);
   });
 }
 
@@ -92,11 +150,14 @@ for (const view of ['List', 'Calendar'] as const) {
     await page.goto('/transactions');
     await page.getByRole('radio', { name: view }).or(page.getByRole('tab', { name: view })).first().click();
     await expect(view === 'List' ? page.getByText('WHOLE FOODS MARKET #10234 KATY TX').first() : page.getByRole('grid').first()).toBeVisible();
+    await settle(page);
     const overflow = await horizontalOverflow(page);
+    const clipped = await clippedText(page);
     const small = await record(page, testInfo, `Transactions-${view}`);
 
     expect(overflow).toBeLessThanOrEqual(0);
     expect(small).toEqual([]);
+    expect(clipped).toEqual([]);
   });
 }
 
