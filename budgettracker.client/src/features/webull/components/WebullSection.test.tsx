@@ -78,6 +78,18 @@ describe('WebullSection', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('keeps the config-file steps out of a production build, where other accounts see Not set up', async () => {
+    vi.stubEnv('DEV', false);
+    try {
+      await renderWith(webullView({ state: 'NotSetUp', balances: [], asOf: null, canVerify: false }));
+
+      expect(document.body).toHaveTextContent("Webull isn't connected for this account");
+      expect(document.body).not.toHaveTextContent('appsettings.Local.json');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('shows "Verify in Webull app" only when the server says it can verify', async () => {
     await renderWith(webullView({ state: 'NeedsVerification', canVerify: false }));
     expect(screen.queryByRole('button', { name: 'Verify in Webull app' })).not.toBeInTheDocument();

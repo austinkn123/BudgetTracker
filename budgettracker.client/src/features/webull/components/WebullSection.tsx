@@ -75,11 +75,17 @@ const WebullSection = () => {
           isRetrying={isFetching}
         />
       ) : view?.state === 'NotSetUp' ? (
-        <p>
-          <Code>Webull:AppKey</Code> and <Code>Webull:AppSecret</Code> go in{' '}
-          <Code>BudgetTracker.Server/appsettings.Local.json</Code>. This page never asks for
-          them, so they never pass through the browser.
-        </p>
+        // Every account but the key's owner sees NotSetUp, and the config-file steps are only for
+        // whoever runs the server, so only a dev build shows them.
+        import.meta.env.DEV ? (
+          <p>
+            <Code>Webull:AppKey</Code> and <Code>Webull:AppSecret</Code> go in{' '}
+            <Code>BudgetTracker.Server/appsettings.Local.json</Code>. This page never asks for
+            them, so they never pass through the browser.
+          </p>
+        ) : (
+          <p>Webull isn't connected for this account, so your investments don't show here.</p>
+        )
       ) : view?.state === 'WaitingForApproval' ? (
         <p>
           Approve this in the Webull app with the SMS code.
