@@ -59,23 +59,25 @@ const Card = ({
   const body = (
     <>
       {hasHeader && (
+        // Wraps rather than truncates: the title keeps at least 10rem beside the actions, and when
+        // both don't fit (a phone), the actions drop below it instead of squeezing it to "Li…".
         <div
           className={cn(
-            'flex items-center justify-between gap-4 border-b border-border-subtle',
+            'flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border-subtle',
             pad.x,
             padding === 'none' ? '' : 'py-4',
             headerClassName,
           )}
         >
-          <div className="min-w-0">
+          <div className="min-w-0 flex-[1_1_10rem]">
             {title && (
-              <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">
+              <h2 className="break-words text-[15px] font-semibold tracking-[-0.01em] text-ink">
                 {title}
               </h2>
             )}
-            {subtitle && <p className="mt-0.5 truncate text-[13px] text-ink-muted">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 break-words text-[13px] text-ink-muted">{subtitle}</p>}
           </div>
-          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
 
