@@ -37,7 +37,7 @@ const PayeeReview = ({ transactions, categoryOptions, onCategorize, isBusy }: Pa
             // Phones: name and amount on one line, the picker full width below. sm and up: one line.
             <li key={group.payee} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 break-words text-sm font-medium text-ink" title={group.payee}>{group.payee}</p>
+                <p className="break-words text-sm font-medium text-ink">{group.payee}</p>
                 <p className="text-xs text-ink-muted">
                   {group.ids.length} {group.ids.length === 1 ? 'transaction' : 'transactions'}
                   {group.plaidCategoryPrimary && (

@@ -61,7 +61,7 @@ const TransactionFilters = ({
               emptyOptionLabel="All accounts"
               placeholder="All accounts"
               ariaLabel="Filter by account"
-              className="h-10"
+              className="min-h-10"
             />
           </div>
         )}

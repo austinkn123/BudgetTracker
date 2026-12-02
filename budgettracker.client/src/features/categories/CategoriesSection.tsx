@@ -217,14 +217,15 @@ const CategoriesSection = ({
                   key={row.category.id}
                   className="flex items-center gap-1 border-b border-border-subtle last:border-b-0"
                 >
-                  {/* Native <button>: full-row click target laid out as a 4-column grid; Button forces inline-flex + nowrap. */}
+                  {/* Native <button>: full-row click target laid out as a grid; Button forces inline-flex + nowrap.
+                      Phones drop the bar to its own line under the name, so the name gets the row's width. */}
                   <button
                     type="button"
                     onClick={() => openEditDialog(row.category)}
-                    className="focus-ring -mx-2 grid min-w-0 flex-1 grid-cols-[minmax(0,13rem)_1fr_5.5rem_2.5rem] items-center gap-4 rounded-md px-2 py-2.5 text-left transition-colors duration-120 hover:bg-background"
+                    className="focus-ring -mx-2 grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-x-4 gap-y-2 rounded-md px-2 py-2.5 text-left transition-colors duration-120 hover:bg-background sm:grid-cols-[minmax(0,13rem)_1fr_5.5rem_2.5rem]"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-ink" title={row.category.name}>{row.category.name}</span>
+                      <span className="block break-words text-sm font-medium text-ink">{row.category.name}</span>
                       <span className="block text-xs text-ink-muted">
                         {plural(row.transactions, 'transaction')}
                         {row.inActivePlan && ' · in plan'}
@@ -232,14 +233,14 @@ const CategoriesSection = ({
                       </span>
                     </span>
                     <Tooltip title={`${currency.format(value)} over the last ${WINDOW_MONTHS} months`}>
-                      <span className="block h-1.5 overflow-hidden rounded-full bg-border-subtle">
+                      <span className="order-last col-span-full block h-1.5 overflow-hidden rounded-full bg-border-subtle sm:order-none sm:col-span-1">
                         <span
                           className={`block h-full origin-left animate-grow-x rounded-full ${style.bar}`}
                           style={{ width: `${max > 0 ? (value / max) * 100 : 0}%`, animationDelay: `${idx * 30}ms` }}
                         />
                       </span>
                     </Tooltip>
-                    <span className="text-right text-sm font-semibold numeric text-ink">
+                    <span className="whitespace-nowrap text-right text-sm font-semibold numeric text-ink">
                       {currency.format(value / WINDOW_MONTHS)}
                       <span className="text-xs font-normal text-ink-muted">/mo</span>
                     </span>

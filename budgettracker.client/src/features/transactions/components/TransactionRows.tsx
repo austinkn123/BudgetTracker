@@ -176,13 +176,14 @@ const TransactionRow = ({
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <span className="truncate text-sm font-medium text-ink" title={transaction.payee || undefined}>
+        {/* A long bank payee wraps beside the amount rather than truncating or pushing it down a line. */}
+        <div className="flex items-baseline justify-between gap-x-3">
+          <span className="min-w-0 break-words text-sm font-medium text-ink">
             {transaction.payee || 'Untitled transaction'}
           </span>
           <span
             className={cn(
-              'numeric shrink-0 text-sm font-semibold',
+              'numeric shrink-0 whitespace-nowrap text-sm font-semibold',
               inflow ? 'text-success-dark' : 'text-ink',
             )}
           >
@@ -197,7 +198,7 @@ const TransactionRow = ({
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <div className="w-56">
+          <div className="w-full max-w-56">
             <InlineSelect
               value={transaction.categoryId ?? null}
               onChange={(next) => onCategoryChange(transaction.id, next)}

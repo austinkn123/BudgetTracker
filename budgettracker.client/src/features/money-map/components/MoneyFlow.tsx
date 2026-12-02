@@ -190,8 +190,8 @@ const SplitBar = ({ groups, income, compact }: { groups: FlowGroup[]; income: nu
                     )}
                   >
                     <span className="h-3 w-3 rounded-sm" style={{ background: line.color }} aria-hidden />
-                    <span className="min-w-0 truncate text-ink" title={line.name}>{line.name}</span>
-                    <span className="numeric text-ink">{currency.format(line.amount)}</span>
+                    <span className="min-w-0 break-words text-ink">{line.name}</span>
+                    <span className="numeric whitespace-nowrap text-ink">{currency.format(line.amount)}</span>
                     <span className="numeric text-right text-xs text-ink-muted">{lineShare(line.amount, income)}</span>
                   </button>
                 </li>

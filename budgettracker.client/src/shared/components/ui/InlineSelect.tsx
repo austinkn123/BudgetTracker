@@ -72,7 +72,8 @@ const InlineSelect = <TValue extends string | number = string>({
       aria-label={ariaLabel}
       className={cn(
         'touch-target',
-        'focus-ring flex h-8 w-full items-center justify-between gap-1.5 rounded-md px-2 text-[13px] text-ink transition-colors duration-120 disabled:cursor-not-allowed disabled:text-ink-muted',
+        // min-h, not h: a long category name wraps onto a second line instead of truncating.
+        'focus-ring flex min-h-8 w-full items-center justify-between gap-1.5 rounded-md px-2 py-1 text-left text-[13px] leading-snug text-ink transition-colors duration-120 disabled:cursor-not-allowed disabled:text-ink-muted',
         'data-[placeholder]:text-ink-muted/60',
         subtle
           ? 'border border-transparent bg-transparent hover:border-border hover:bg-surface'
@@ -80,10 +81,10 @@ const InlineSelect = <TValue extends string | number = string>({
         className,
       )}
     >
-      <span className="truncate">
+      <span className="min-w-0 break-words">
         <RadixSelect.Value placeholder={placeholder} />
       </span>
-      <RadixSelect.Icon>
+      <RadixSelect.Icon className="shrink-0">
         <ChevronDown size={14} className="text-ink-muted" />
       </RadixSelect.Icon>
     </RadixSelect.Trigger>

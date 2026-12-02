@@ -87,15 +87,16 @@ const Select = <TFieldValues extends FieldValues, TValue extends string | number
               aria-describedby={fieldState.error?.message || helperText ? messageId : undefined}
               className={cn(
                 'touch-target',
-                'focus-ring flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 text-[14px] text-ink shadow-xs transition-colors duration-120 hover:border-border-strong disabled:cursor-not-allowed disabled:bg-background disabled:text-ink-muted',
+                // min-h, not h: a long option wraps onto a second line instead of truncating.
+                'focus-ring flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-[14px] leading-snug text-ink shadow-xs transition-colors duration-120 hover:border-border-strong disabled:cursor-not-allowed disabled:bg-background disabled:text-ink-muted',
                 'data-[placeholder]:text-ink-muted/60',
                 fieldState.error && 'border-error focus-visible:border-error focus-visible:ring-error/25',
               )}
             >
-              <span className="truncate">
+              <span className="min-w-0 break-words">
                 <RadixSelect.Value placeholder={placeholder} />
               </span>
-              <RadixSelect.Icon>
+              <RadixSelect.Icon className="shrink-0">
                 <ChevronDown size={16} className="text-ink-muted" />
               </RadixSelect.Icon>
             </RadixSelect.Trigger>

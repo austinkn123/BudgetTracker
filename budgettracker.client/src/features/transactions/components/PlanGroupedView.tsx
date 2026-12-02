@@ -159,9 +159,9 @@ const CategoryRow = ({ category, ...rowProps }: CategoryRowProps) => {
         />
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <span className="truncate text-sm font-medium text-ink" title={category.name}>{category.name}</span>
-            <span className="numeric shrink-0 text-sm text-ink-muted">
+          <div className="flex items-baseline justify-between gap-x-3">
+            <span className="min-w-0 break-words text-sm font-medium text-ink">{category.name}</span>
+            <span className="numeric shrink-0 whitespace-nowrap text-sm text-ink-muted">
               <span className="font-semibold text-ink">{currency.format(category.actual)}</span>
               {category.planned > 0 ? (
                 <> of {currency.format(category.planned)}</>
