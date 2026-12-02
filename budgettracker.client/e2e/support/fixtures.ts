@@ -70,7 +70,7 @@ export const budgetAnalysis: BudgetAnalysis = {
   planMonth: {
     plan: { id: 1, name: 'Household plan', planMonth: `${month}-01` },
     analyzedMonth: `${month}-01`,
-    pacing: { daysElapsed: 20, daysInMonth: 30, daysPct: 66.7, spentPct: 80, projectedEnd: 4500, pacingDelta: 300, status: 'Behind', plannedExpenses: 3350, actualExpenses: 3684.56, remaining: -334.56, perDiemToStay: 0 },
+    pacing: { daysElapsed: 20, daysInMonth: 30, daysPct: 0.667, spentPct: 1.1, projectedEnd: 4500, pacingDelta: 0.433, status: 'Behind', plannedExpenses: 3350, actualExpenses: 3684.56, remaining: -334.56, perDiemToStay: 0 },
     byCategory: [
       { categoryId: 2, planned: 2450, actual: 2450, overBy: 0 },
       { categoryId: 1, planned: 900, actual: 1234.56, overBy: 334.56 },
