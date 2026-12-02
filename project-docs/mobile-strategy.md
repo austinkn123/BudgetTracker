@@ -135,15 +135,15 @@ Audited and fixed at 375×667 (iPhone SE 3rd gen) and 390×844 (iPhone 14), in l
 
 **Kept honest by `budgettracker.client/e2e/`** (Playwright, every `/api` call mocked from typed fixtures, no backend):
 
-- `mobile-layout.spec.ts`: every page (plus the Transactions List and Calendar views and Money Map's Plan tab) has no horizontal scroll, and every visible control has at least a 44×44 tap area.
+- `mobile-layout.spec.ts`: every page (plus the Transactions List and Calendar views and Investments' Trades tab) has no horizontal scroll, no cut-off text, and every visible control has at least a 44×44 tap area. Horizontal scroll is measured against `clientWidth`: on a phone, content wider than the screen zooms the page out and `innerWidth` grows with it.
 - `mobile-interactions.spec.ts`: the rule, disconnect and budget-plan dialogs fit with their main action reachable, and a transaction row's category picker, suggestion chip and note editor work by touch.
 - Run with `npx playwright test` in `budgettracker.client`. CI runs them on every push. `E2E_AUDIT_DIR=<dir>` also writes each page's screenshot and small-tap-target list there.
 
 **What changed:**
 
 - **Tap targets.** The `touch-target` utility (`src/index.css`) gives a control a 44×44 hit area on touch screens (`pointer: coarse`) without changing how it looks. It's on the shared primitives (Button, ToggleGroup, Tabs, Checkbox, Select, InlineSelect, InlineCheckbox, the calendar's days and arrows) and on the custom controls (top nav, transaction-row chips, dashboard disclosure). Text inputs grow to 44px tall on touch screens instead, because inputs can't host `::after`.
-- **Truncated names.** Payees and category names that truncate carry the full text in `title`. Amounts don't truncate.
+- **No truncated text.** Titles, subtitles, payees, category names and select values wrap instead of ending in "…"; amounts stay on one line beside them. A card's header actions drop below its title when both don't fit. Tables (`Table`) stack each row into a labelled block on phones (below `sm`) instead of scrolling sideways. `mobile-layout.spec.ts` fails on any text that's cut off, clamped, spilling out of its box or clipped by a parent.
 - **Scrolling option rows.** A ToggleGroup that doesn't fit (e.g. Cash Flow's date range) scrolls sideways and fades the edge with more options past it (`useScrollEdges`).
 - **Dialogs.** Never wider than the screen less 1rem each side; the action row wraps.
 
-**Known limits:** 320px-wide phones (1st-gen iPhone SE) aren't covered; Money Map's Plan tab overflows there. Tablet layouts aren't covered.
+**Known limits:** CI checks 375px and 390px. 360px and 430px were audited by hand (Dec 2026) with no cut-off text; 320px-wide phones (1st-gen iPhone SE) and tablet layouts aren't covered.
