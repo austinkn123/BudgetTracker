@@ -24,8 +24,9 @@ for 14 days. See [`deploy/README.md`](../deploy/README.md) for the hosting setup
   on. Each scope carries `CorrelationId`, `AwsRequestId`, `XRayTraceId`, and `UserId`. No Serilog,
   no OpenTelemetry.
 - **Log messages:** every message is a source-generated `[LoggerMessage]` method with a stable
-  event ID. They live in four catalogues: `ObservabilityLog` (1000s), `PlaidLog` (2000s), and
-  `WebullLog` (3000s) in `BudgetTracker.Server/Utilities/Observability/`, and `DataLog` (4000s) in
+  event ID. They live in five catalogues: `ObservabilityLog` (1000s), `PlaidLog` (2000s),
+  `WebullLog` (3000s) and `DataProtectionLog` (5000s) in
+  `BudgetTracker.Server/Utilities/Observability/`, and `DataLog` (4000s) in
   `BudgetTracker.Domain/Common/`. IDs are never reused or renumbered.
 - **Where `ILogger` is used:** in Managers and background services — `PlaidManager` (which also
   covers sandbox seeding), `WebullManager`, `WebullTradesManager`, `PlaidSyncSweepService`, and
@@ -58,7 +59,7 @@ for 14 days. See [`deploy/README.md`](../deploy/README.md) for the hosting setup
   invocation. The app uses no X-Ray SDK: it is in maintenance mode and ends support on
   2027-02-25. Traces therefore have no per-call timings for Plaid, Webull, or the database; that
   waits for OpenTelemetry (Phase 3).
-- **Saved queries:** seven Logs Insights queries deploy with the stack (`deploy/template.yaml`),
+- **Saved queries:** eight Logs Insights queries deploy with the stack (`deploy/template.yaml`),
   under "BudgetTracker/" in Saved queries.
 
 ### Frontend

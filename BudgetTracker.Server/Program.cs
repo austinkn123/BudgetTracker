@@ -13,6 +13,7 @@ using BudgetTracker.Server.Endpoints;
 using BudgetTracker.Server.Managers;
 using BudgetTracker.Server.Services;
 using BudgetTracker.Server.Utilities;
+using BudgetTracker.Server.Utilities.DataProtection;
 using BudgetTracker.Server.Utilities.Observability;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -48,11 +49,12 @@ builder.Services.AddDbContext<BudgetTrackerDbContext>((services, options) =>
         // Warns on slow commands without logging SQL text or parameters (project-docs/observability.md).
         .AddInterceptors(services.GetRequiredService<SlowQueryInterceptor>()));
 
-// Data Protection — used by PlaidItemAccessor to encrypt access_tokens at rest. Keys are persisted in the
-// database so every Lambda instance (and every cold start) shares one key ring.
+// Data Protection — PlaidItemAccessor and WebullConnectionAccessor encrypt access tokens at rest with it. Every Lambda
+// instance (and every cold start) shares one key ring: in SSM on Lambda, with the database as a read fallback while the
+// keys move there (deploy/README.md, "Data Protection keys"); in the database locally.
 builder.Services.AddDataProtection()
-    .PersistKeysToDbContext<BudgetTrackerDbContext>()
-    .SetApplicationName("BudgetTracker");
+    .PersistKeyRing(builder.Configuration)
+    .SetApplicationName(DataProtectionKeyRing.ApplicationName);
 
 // In-memory cache — PlaidAccessor caches webhook verification keys (JWK) to avoid a per-webhook
 // round-trip to Plaid (closes the webhook-verification timing oracle).

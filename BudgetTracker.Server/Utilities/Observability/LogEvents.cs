@@ -17,4 +17,7 @@ public static class LogEvents
 
     /// <summary>Data-access messages: 4000–4999 (<c>BudgetTracker.Domain.Common.DataLog</c>).</summary>
     public const int DataBase = 4000;
+
+    /// <summary>Data Protection key ring messages: 5000–5999 (<see cref="DataProtectionLog"/>).</summary>
+    public const int DataProtectionBase = 5000;
 }

@@ -10,7 +10,7 @@ and forwards the API to the function (step 6).
 | Front door | Lambda Function URL, `AuthType: NONE` | Auth happens in the app: Cognito JWT on `/api`, Plaid-signed JWT on the webhook. |
 | Secrets | SSM Parameter Store under `/budgettracker`, read at cold start | CloudFormation can't put `ssm-secure` (SecureString) values into Lambda environment variables. |
 | Background sync | Disabled on Lambda | The client calls `POST /api/plaid/sync?staleAfterHours=N` instead of the hosted sweep. |
-| Data Protection keys | `DataProtectionKeys` table | Every instance shares one key ring, so encrypted Plaid tokens survive cold starts. |
+| Data Protection keys | SSM SecureStrings under `/budgettracker-dataprotection` | Every instance shares one key ring, so encrypted Plaid and Webull tokens survive cold starts. Moving there from the `DataProtectionKeys` table; see [Data Protection keys](#data-protection-keys). |
 
 ## Prerequisites
 
@@ -289,10 +289,10 @@ sandbox Item for testing; the next sync flags it.
 - **Is it up?** `GET <FunctionUrl>health` returns 200 without sign-in and never touches the database.
 - **Can it reach the database?** `GET <FunctionUrl>health/ready` with a signed-in user's token returns 200, or 503 if
   the database does not answer. Call it by hand only: polling it would keep Neon from scaling to zero.
-- **Logs:** CloudWatch Logs Insights > Saved queries > `BudgetTracker/` has seven queries that deploy with the stack:
+- **Logs:** CloudWatch Logs Insights > Saved queries > `BudgetTracker/` has eight queries that deploy with the stack:
   find a request by correlation ID, warnings and errors, unhandled exceptions, security events, slow database
-  commands, and Plaid and Webull sync outcomes. The correlation ID is in the browser console line for a failed request
-  and in the `correlationId` field of an error response.
+  commands, Plaid and Webull sync outcomes, and the Data Protection key ring. The correlation ID is in the browser
+  console line for a failed request and in the `correlationId` field of an error response.
 - **Traces:** X-Ray tracing is on (`Tracing: Active`). Each log line carries the trace as `XRayTraceId`. X-Ray bills
   per trace recorded beyond its free tier.
 
@@ -325,14 +325,59 @@ Don't add them with `sam deploy --guided`: it saves its answers to `samconfig.to
 After the deploy, AWS emails a confirmation link. Nothing is sent until you click it. With `AlertEmail` empty (the
 default) the alarms still exist in CloudWatch but email nobody, and with `MonthlyBudgetUsd` 0 no budget is created.
 
+## Data Protection keys
+
+The Data Protection key ring encrypts the stored Plaid and Webull access tokens. Lose a key and every token it
+encrypted is gone: those banks must be relinked, and on Plaid's Trial each relink uses one of the 10 production Items.
+
+On Lambda the ring lives in SSM under `/budgettracker-dataprotection` (stack parameter `DataProtectionSsmPath`): one
+SecureString per key, named `key-<id>`, encrypted with the AWS-managed `aws/ssm` key. Standard parameters and that
+key cost nothing at this volume. The path sits outside `/budgettracker` on purpose, so the keys never load into app
+configuration. The app makes a new key every 90 days and never deletes one. Don't change the path once keys exist
+there. Locally (no `DataProtection:SsmPath`), keys stay in the database.
+
+### Moving the keys out of the database
+
+The ring used to live in the `DataProtectionKeys` table, unencrypted. It moves in stages, one deploy each, and every
+stage can be rolled back to the one before it.
+
+**Stage 1 (current code): SSM first, database as fallback.** `MigratingXmlRepository` reads both stores. Each time
+the ring loads (the first encrypt or decrypt after a cold start, then about daily) it copies any key SSM lacks into
+SSM. New keys go to SSM, then to the table. So old tokens decrypt even if a copy fails, and the previous build still
+reads every key after a rollback.
+
+1. Deploy as usual: check and apply pending migrations first (this stage adds none), then `sam deploy` with all stack
+   parameters. `DataProtectionSsmPath` keeps its default.
+2. Load the ring: sign in, open Settings and tap **Refresh all** under linked accounts. That decrypts every token.
+3. Check the copy with the "Data Protection key ring" saved query: one event 5001 line per load. The copy is done
+   when `DatabaseOnlyCount` is 0. `SsmCount` is what SSM held before that load copied anything, so later loads show it
+   at least `DatabaseCount`, with `CopiedCount` 0. Event 5002 names a key whose copy failed; the next load retries it.
+4. Compare names, without decrypting anything. SSM:
+
+   ```bash
+   MSYS_NO_PATHCONV=1 aws ssm get-parameters-by-path --region us-east-2 \
+     --path /budgettracker-dataprotection --query "Parameters[].Name" --output text
+   ```
+
+   Neon: `SELECT "FriendlyName" FROM "DataProtectionKeys" ORDER BY 1;`. Every name in the table must be in SSM.
+5. Old tokens still decrypt: the "Plaid sync outcomes" saved query shows `Completed` syncs, and
+   `filter EventId = 2009` (a token that can't be decrypted) finds nothing since the deploy.
+
+**Stage 2a (next change): SSM alone.** After stage 1 has run clean for a few days, `PersistKeyRing` calls plain
+`PersistKeysToAWSSystemsManager` and stops reading the table, which stays in place. Repeat step 5 after the deploy.
+To roll back, redeploy stage 1, not anything older: keys minted after stage 2a exist only in SSM.
+
+**Stage 2b (later): drop the table.** After stage 2a has run clean for about a week, an EF migration drops
+`DataProtectionKeys`, `BudgetTrackerDbContext` stops implementing `IDataProtectionKeyContext`, and local dev keeps its
+keys on disk instead, so local sandbox banks are relinked once. Before applying it to Neon, create a Neon branch so
+the table can be restored.
+
 ## Notes and caveats
 
-- **Stored Plaid tokens from before this change can't be decrypted.** The Data Protection key ring moved from the
-  local machine store to the database. The fresh migration starts with no Plaid items anyway; relink banks after deploying.
-- **Data Protection keys sit in Postgres unencrypted** (no XML encryptor is configured). Anyone with database read
-  access plus the ciphertext can decrypt Plaid access tokens. A token alone can't call Plaid, though: every request
-  also needs the `client_id` and `secret`, which live in SSM, not the database. So a database-only leak exposes stored
-  transaction data but not live bank access. Still treat the Neon credentials as sensitive.
+- **Until stage 2b, the database still holds every key in plain text** (no XML encryptor is configured), and stage 1
+  mirrors new keys there too. Anyone with database read access plus the ciphertext can decrypt the access tokens. A
+  Plaid token alone can't call Plaid, though: every request also needs the `client_id` and `secret`, which live in
+  SSM, not the database. Still treat the Neon credentials as sensitive.
 - `ASPNETCORE_ENVIRONMENT` is `Production`, so the `/api/plaid/sandbox/*` routes and the OpenAPI document return 404.
 - `now()` column defaults use the database session time zone. Neon defaults to UTC. Application-written
   timestamps are always `DateTime.UtcNow`.

@@ -1,13 +1,17 @@
 using System.Net;
+using Amazon.SimpleSystemsManagement;
 using BudgetTracker.Domain.Data;
 using BudgetTracker.Domain.Interfaces.Managers;
 using BudgetTracker.Domain.Interfaces.Utilities;
 using BudgetTracker.Server.Managers;
 using BudgetTracker.Server.Services;
 using BudgetTracker.Server.Utilities;
+using BudgetTracker.Server.Utilities.DataProtection;
 using BudgetTracker.Server.Utilities.Observability;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -17,6 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace BudgetTracker.Tests.Observability;
@@ -158,13 +163,44 @@ public class ProgramWiringTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(ICurrentUserProvider currentUser, string? originSecret = null) =>
+    [Fact]
+    public async Task Should_KeepTheKeyRingInTheDatabase_When_NoSsmPathIsSet()
+    {
+        await using var factory = CreateFactory(new Mock<ICurrentUserProvider>().Object);
+
+        var options = factory.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
+
+        Assert.IsType<EntityFrameworkCoreXmlRepository<BudgetTrackerDbContext>>(options.XmlRepository);
+    }
+
+    [Fact]
+    public async Task Should_ReadTheKeyRingFromSsmWithTheDatabaseFallback_When_TheSsmPathIsSet()
+    {
+        // Lambda sets DataProtection__SsmPath (deploy/template.yaml). The client is replaced, so nothing calls AWS.
+        await using var factory = CreateFactory(new Mock<ICurrentUserProvider>().Object, configure: builder =>
+        {
+            builder.UseSetting(DataProtectionKeyRing.SsmPathKey, "/budgettracker-dataprotection");
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IAmazonSimpleSystemsManagement>(_ => true);
+                services.AddSingleton(new Mock<IAmazonSimpleSystemsManagement>().Object);
+            });
+        });
+
+        var options = factory.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
+
+        Assert.IsType<MigratingXmlRepository>(options.XmlRepository);
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory(
+        ICurrentUserProvider currentUser, string? originSecret = null, Action<IWebHostBuilder>? configure = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(Environments.Production);
             builder.UseSetting("ConnectionStrings:BudgetTrackerConnection", "Host=unused.invalid;Database=unused");
             if (originSecret is not null)
                 builder.UseSetting(CloudflareOriginGuard.ConfigKey, originSecret);
+            configure?.Invoke(builder);
             builder.ConfigureTestServices(services =>
             {
                 // Both tick against the database; the real host only runs them outside Lambda.

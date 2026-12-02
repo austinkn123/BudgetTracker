@@ -41,6 +41,7 @@ public class DeployTemplateTests
     [InlineData("BudgetTracker/Slow database commands")]
     [InlineData("BudgetTracker/Plaid sync outcomes")]
     [InlineData("BudgetTracker/Webull sync outcomes")]
+    [InlineData("BudgetTracker/Data Protection key ring")]
     public void Should_SaveTheQuery(string name) => Assert.Contains(name, SavedQueries().Keys);
 
     [Fact]
@@ -215,6 +216,38 @@ public class DeployTemplateTests
         Assert.Contains("MetricName: Errors", alarm);
         Assert.Matches(new Regex(@"Name: FunctionName\n\s+Value: !Ref WebullCloseSnapshotFunction"), alarm);
         Assert.Contains("- !Ref AlertTopic", alarm);
+    }
+
+    // ── Data Protection key ring ────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("BudgetTrackerFunction")]
+    [InlineData("WebullCloseSnapshotFunction")]
+    public void Should_PointTheFunctionAtTheKeyRingAndLetItReadAndWriteThere(string logicalId)
+    {
+        // Both decrypt stored tokens, and either may mint the next key or copy the old ones out of the database.
+        var function = Resource(logicalId);
+        var envVar = BudgetTracker.Server.Utilities.DataProtection.DataProtectionKeyRing.SsmPathKey.Replace(":", "__");
+        Assert.Contains($"{envVar}: !Ref DataProtectionSsmPath", function);
+
+        var statement = Regex.Match(function, @"- Sid: DataProtectionKeyRing\n(?<body>(?:\s{14}.*\n)+)").Groups["body"].Value;
+        Assert.Contains("- ssm:GetParametersByPath", statement);
+        Assert.Contains("- ssm:PutParameter", statement);
+        Assert.DoesNotContain("ssm:DeleteParameter", statement);
+        Assert.Contains(":parameter${DataProtectionSsmPath}/*", statement);
+    }
+
+    [Fact]
+    public void Should_KeepTheKeyRingOutsideTheConfigurationPath()
+    {
+        // AddSystemsManager loads everything under SsmParameterPath into configuration; keys must not be there.
+        string Default(string parameter) =>
+            Regex.Match(Template, $@"^  {parameter}:\n    Type: String\n    Default: (?<value>\S+)", RegexOptions.Multiline).Groups["value"].Value;
+        var configPath = Default("SsmParameterPath");
+        var keyRingPath = Default("DataProtectionSsmPath");
+
+        Assert.NotEmpty(keyRingPath);
+        Assert.False(keyRingPath.StartsWith(configPath + "/", StringComparison.Ordinal), $"{keyRingPath} is under {configPath}.");
     }
 
     private static string FindTemplate()

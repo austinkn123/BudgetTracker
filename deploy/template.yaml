@@ -14,6 +14,14 @@ Parameters:
     Type: String
     Default: /budgettracker
     Description: SSM path prefix loaded into configuration at startup (/budgettracker/Plaid/Secret -> Plaid:Secret).
+  DataProtectionSsmPath:
+    Type: String
+    Default: /budgettracker-dataprotection
+    AllowedPattern: ^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$
+    Description: >
+      SSM path of the Data Protection key ring that encrypts stored Plaid and Webull tokens: one SecureString per key
+      (aws/ssm key). Outside SsmParameterPath, so keys never load into app configuration. Don't change it once keys
+      exist there: tokens encrypted with keys left at the old path can no longer be decrypted.
   AspNetCoreEnvironment:
     Type: String
     Default: Production
@@ -65,6 +73,8 @@ Resources:
         Variables:
           ASPNETCORE_ENVIRONMENT: !Ref AspNetCoreEnvironment
           SsmParameterPath: !Ref SsmParameterPath
+          # Read as DataProtection:SsmPath (DataProtectionKeyRing.cs).
+          DataProtection__SsmPath: !Ref DataProtectionSsmPath
       # SAM adds both lambda:InvokeFunctionUrl and lambda:InvokeFunction (InvokedViaFunctionUrl) public
       # statements for AuthType NONE. Auth is enforced in the app (Cognito JWT on /api, Plaid JWT on the webhook).
       FunctionUrlConfig:
@@ -80,7 +90,18 @@ Resources:
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}/*
-      # Covers SecureStrings encrypted with the default aws/ssm key. A customer-managed KMS key would also need kms:Decrypt.
+            # The Data Protection key ring (README "Data Protection keys"). PutParameter stores new keys, which the app
+            # mints every 90 days, and copies the old ones out of the database. No DeleteParameter: keys are never removed.
+            - Sid: DataProtectionKeyRing
+              Effect: Allow
+              Action:
+                - ssm:GetParametersByPath
+                - ssm:PutParameter
+              Resource:
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DataProtectionSsmPath}
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DataProtectionSsmPath}/*
+      # Covers SecureStrings encrypted with the default aws/ssm key, for reading and writing. A customer-managed KMS
+      # key would also need kms:Decrypt (and kms:Encrypt for the key ring).
 
   BudgetTrackerLogGroup:
     Type: AWS::Logs::LogGroup
@@ -107,6 +128,8 @@ Resources:
         Variables:
           ASPNETCORE_ENVIRONMENT: !Ref AspNetCoreEnvironment
           SsmParameterPath: !Ref SsmParameterPath
+          # Read as DataProtection:SsmPath (DataProtectionKeyRing.cs).
+          DataProtection__SsmPath: !Ref DataProtectionSsmPath
           BUDGETTRACKER_ENTRY: webull-close-snapshot
       Events:
         AfterMarketClose:
@@ -126,6 +149,15 @@ Resources:
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}/*
+            # The same key ring as the app: the snapshot decrypts Webull tokens, and may mint or copy keys too.
+            - Sid: DataProtectionKeyRing
+              Effect: Allow
+              Action:
+                - ssm:GetParametersByPath
+                - ssm:PutParameter
+              Resource:
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DataProtectionSsmPath}
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DataProtectionSsmPath}/*
 
   WebullCloseSnapshotLogGroup:
     Type: AWS::Logs::LogGroup
@@ -218,6 +250,20 @@ Resources:
         filter EventId in [3005, 3006]
         | stats count() as runs, avg(State.DurationMs) as avgMs, max(State.DurationMs) as maxMs by EventId, State.Outcome
         | sort runs desc
+
+  DataProtectionKeyRingQuery:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: BudgetTracker/Data Protection key ring
+      LogGroupNames:
+        - !Ref BudgetTrackerLogGroup
+      QueryString: |
+        # One line per key ring load while keys move from the database to SSM (deploy/README.md, "Data Protection keys").
+        # DatabaseOnlyCount 0 means SSM holds every key; 5002 names a key whose copy failed (retried on the next load).
+        filter EventId in [5001, 5002, 5003]
+        | fields @timestamp, EventId, State.SsmCount, State.DatabaseCount, State.CopiedCount, State.DatabaseOnlyCount, State.ElementName
+        | sort @timestamp desc
+        | limit 100
 
   # Email alerts (project-docs/observability.md). Single user, so one email per incident is the right volume:
   # each alarm fires on the first occurrence in a 5-minute window and emails again only after recovering.

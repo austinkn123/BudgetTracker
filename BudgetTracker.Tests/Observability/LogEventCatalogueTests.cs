@@ -11,7 +11,7 @@ public class LogEventCatalogueTests
     private static IEnumerable<LogCatalogue.Entry> Messages() => LogCatalogue.All();
 
     [Fact]
-    public void Should_FindTheWholeCatalogue() => Assert.Equal(30, Messages().Count());
+    public void Should_FindTheWholeCatalogue() => Assert.Equal(33, Messages().Count());
 
     [Fact]
     public void Should_GiveEveryMessageAUniqueEventId()
