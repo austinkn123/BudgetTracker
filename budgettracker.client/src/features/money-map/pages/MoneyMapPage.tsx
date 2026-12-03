@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { endOfMonth, startOfDay, startOfMonth } from 'date-fns';
+import { endOfMonth, startOfMonth } from 'date-fns';
 import { Link } from 'react-router-dom';
 import { ListChecks } from 'lucide-react';
 import { Button, Card, ErrorState, Skeleton } from '../../../shared/components/ui';
 import type { CashFlowQuery, MoneyMap, PlanPerformance } from '../../../shared/types/api';
 import { currency, percent } from '../../../shared/utils/format';
+import { useToday } from '../../../shared/hooks/useToday';
 import { usePlaidConnections } from '../../linked-accounts/hooks/usePlaidConnections';
 import { useSyncOnOpen } from '../../linked-accounts/hooks/useSyncOnOpen';
 import ReconnectAlert from '../../linked-accounts/components/ReconnectAlert';
@@ -127,14 +128,11 @@ const ThisMonth = ({ planMonth }: { planMonth: PlanPerformance }) => {
 };
 
 /** Money in and out for each of the last 12 months, plus the bank balance under it. A month opens its transactions. */
-const MonthByMonth = () => {
+const MonthByMonth = ({ today }: { today: Date }) => {
   const { data: categories = [] } = useCategories();
   const [selectedStart, setSelectedStart] = useState<string | null>(null);
   // Same window as Cash flow's "12 months" range, so a month's bucket bounds match.
-  const bounds = useMemo(() => {
-    const today = startOfDay(new Date());
-    return rangeWindow('12m', today, { from: today, to: today });
-  }, []);
+  const bounds = useMemo(() => rangeWindow('12m', today, { from: today, to: today }), [today]);
   const query = useMemo<CashFlowQuery>(
     () => ({ from: bounds.from ? toDateKey(bounds.from) : undefined, to: toDateKey(bounds.to), groupBy: 'Month' }),
     [bounds],
@@ -190,9 +188,10 @@ const MoneyMapPage = () => {
   useSyncOnOpen();
   useWebullRefreshOnOpen();
 
+  // Kept current so a page left open (a pinned tab, a phone app in the background) moves on to the new day and month.
+  const today = useToday();
   const { data: map, isPending, error, refetch: refetchMap, isFetching: isFetchingMap } = useMoneyMap(AVERAGE_MONTHS);
-  const now = new Date();
-  const { data: analysis } = useBudgetAnalysis(startOfMonth(now), endOfMonth(now), TREND_MONTHS);
+  const { data: analysis } = useBudgetAnalysis(startOfMonth(today), endOfMonth(today), TREND_MONTHS);
   const { data: connections = [] } = usePlaidConnections();
   const { data: webull } = useWebull();
   const { data: summary } = useTransactionSummary();
@@ -249,7 +248,7 @@ const MoneyMapPage = () => {
         )}
       </Section>
 
-      <MonthByMonth />
+      <MonthByMonth today={today} />
 
       <Section title="What you have">
         <NetWorthCard />
