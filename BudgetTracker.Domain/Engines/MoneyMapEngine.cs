@@ -106,8 +106,12 @@ public class MoneyMapEngine : IMoneyMapEngine
     private static string? ValidateMonths(int months) =>
         months is < 1 or > MaxMonths ? $"months must be between 1 and {MaxMonths}" : null;
 
-    private static DateTime WindowStart(DateTime today, int months) =>
-        new DateTime(today.Year, today.Month, 1).AddMonths(-(months - 1));
+    /// <summary>
+    /// The first day of the <paramref name="months"/> months ending today (Dec 3 for 12 months to Dec 2). Rolling, not
+    /// from the 1st: a window from the 1st holds only a few days of its newest month early in a month, yet still divides
+    /// by the full month count, so every average dipped on the 1st and recovered by the 30th.
+    /// </summary>
+    private static DateTime WindowStart(DateTime today, int months) => today.AddMonths(-months).AddDays(1);
 
     /// <summary>The bill projection reads payments dated after this day; fetching from it is inclusive and harmless.</summary>
     private static DateTime BillLookbackStart(DateTime today) => today.AddMonths(-12);

@@ -8,7 +8,7 @@ namespace BudgetTracker.Domain.Interfaces.Engines;
 public interface IMoneyMapEngine
 {
     /// <summary>
-    /// Build the money map over the <paramref name="months"/> calendar months ending with today's. Only Income and
+    /// Build the money map over the <paramref name="months"/> months ending today. Only Income and
     /// Expense rows count; transfers and adjustments are money moving, not spending. When the history starts inside the
     /// window (a bank linked a few weeks ago), averages are over the time it covers, never less than one month.
     /// </summary>

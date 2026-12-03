@@ -68,13 +68,13 @@ public class MoneyMapEngineTests
             Row(2, 60m, new DateTime(2026, 9, 2), payee: "H-E-B"),      // refund nets against spend
             Row(5, -240m, new DateTime(2026, 6, 1), payee: "Amazon"),   // unplanned
             Row(null, -120m, new DateTime(2026, 6, 1)),                 // uncategorized
-            Row(2, -999m, new DateTime(2025, 10, 31)),                  // before the window
+            Row(2, -999m, new DateTime(2025, 10, 30)),                  // before the window
             Row(5, -500m, new DateTime(2026, 6, 1), type: "Adjustment") // money moved, not spent
         };
 
         var map = Build(plan, rows);
 
-        Assert.Equal(new DateTime(2025, 11, 1), map.From);
+        Assert.Equal(new DateTime(2025, 10, 31), map.From);
         Assert.Equal(Today, map.To);
         Assert.Collection(map.Lines,
             hoa => Assert.Equal(("HOA", "Annual", 76.33m, 0m), (hoa.Name, hoa.Cadence, hoa.PlanMonthly, hoa.ActualMonthly)),
@@ -121,7 +121,7 @@ public class MoneyMapEngineTests
         Assert.Equal("Recommended Budget", map.PlanName);
         Assert.Equal(6526m, map.PlannedIncomeMonthly);
         Assert.Equal(1000m, map.ActualIncomeMonthly);
-        Assert.Equal(new DateTime(2026, 8, 1), map.From);
+        Assert.Equal(new DateTime(2026, 7, 31), map.From);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public class MoneyMapEngineTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("2025-11-01")]
+    [InlineData("2025-10-31")]
     [InlineData("2024-01-15")]
     public void HistoryFromTheWindowStartOrEarlier_AveragesOverTheWholeWindow(string? historyStart)
     {
@@ -178,6 +178,19 @@ public class MoneyMapEngineTests
 
         Assert.Equal(12m, map.MonthsAveraged);
         Assert.Equal(10m, Assert.Single(map.Lines).ActualMonthly);
+    }
+
+    [Fact]
+    public void EarlyInAMonth_TheWindowStillCoversTheFullMonths_SoTheAverageDoesNotDip()
+    {
+        // Dec 2: a window from Jan 1 held 11 months and 2 days yet divided by 12, so $100 a month read as $91.67.
+        var today = new DateTime(2026, 12, 2);
+        var rows = Enumerable.Range(0, 12).Select(k => Row(5, -100m, new DateTime(2025, 12, 15).AddMonths(k))).ToList();
+
+        var map = _sut.Build([], rows, Categories, today, 12, historyStart: new DateTime(2024, 1, 1)).Value!;
+
+        Assert.Equal(new DateTime(2025, 12, 3), map.From);
+        Assert.Equal(100m, Assert.Single(map.Lines).ActualMonthly);
     }
 
     [Theory]
@@ -264,7 +277,7 @@ public class MoneyMapEngineTests
     [Theory]
     [InlineData(12, 2025, 10, 30)]   // bills look back a year, which reaches past a 12-month window's first day
     [InlineData(1, 2025, 10, 30)]
-    [InlineData(24, 2024, 11, 1)]    // a 24-month window reaches further than the bill lookback
+    [InlineData(24, 2024, 10, 31)]   // a 24-month window reaches further than the bill lookback
     public void DescribeHistory_FromIsTheEarlierOfTheWindowStartAndTheBillLookback(int months, int year, int month, int day)
     {
         var history = _sut.DescribeHistory([], Today, months);

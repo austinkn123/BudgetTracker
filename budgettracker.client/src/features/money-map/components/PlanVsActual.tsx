@@ -70,7 +70,7 @@ const PlanVsActual = ({ income, plan, actual, months }: PlanVsActualProps) => (
         <p className="text-base font-medium text-ink">comes in during a normal month</p>
         <p className="text-sm text-ink-muted">
           {months === 1
-            ? 'The plan, against what this month has cost so far.'
+            ? 'The plan, against what the last month cost.'
             : `The plan, against what a month actually cost on average over the last ${months} months.`}
         </p>
       </div>

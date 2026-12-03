@@ -29,7 +29,7 @@ interface BudgetTableProps {
 /** Each plan line against its monthly average, grouped must-pay / flexible, attention first. */
 const BudgetTable = ({ lines, months, income, plan, actual }: BudgetTableProps) => (
   <Card
-    title={months === 1 ? 'The plan vs this month so far' : `The plan vs your last ${months} months`}
+    title={months === 1 ? 'The plan vs your last month' : `The plan vs your last ${months} months`}
     subtitle="Monthly amounts. Yearly bills show the monthly set-aside. Lines over plan come first in their group."
     contentClassName="p-0"
   >
@@ -97,7 +97,7 @@ const BudgetTable = ({ lines, months, income, plan, actual }: BudgetTableProps) 
       The plan spends {currency.format(plan.mustPay + plan.flexible)} and saves {currency.format(plan.saving)} of a
       normal {currency.format(income)} month.{' '}
       {months === 1
-        ? `This month has spent ${currency.format(actual.mustPay + actual.flexible)} so far, leaving ${currency.format(actual.saving)}.`
+        ? `The last month spent ${currency.format(actual.mustPay + actual.flexible)}, leaving ${currency.format(actual.saving)}.`
         : `Over the last ${months} months a month spent ${currency.format(actual.mustPay + actual.flexible)} on average, leaving ${currency.format(actual.saving)}.`}
     </p>
   </Card>

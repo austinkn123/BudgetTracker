@@ -5,9 +5,9 @@ namespace BudgetTracker.Domain.Models.MoneyMap;
 /// lump-sum bills and extra paychecks ahead.
 /// </summary>
 /// <param name="PlanName">The newest active plan, or null when the user has none.</param>
-/// <param name="From">First day of the window the actuals average over.</param>
+/// <param name="From">First day of the window the actuals average over: the same day <paramref name="Months"/> months ago, plus one.</param>
 /// <param name="To">Last day of the window (today).</param>
-/// <param name="Months">Calendar months in the window.</param>
+/// <param name="Months">Months in the window, which ends today.</param>
 /// <param name="PlannedIncomeMonthly">A normal month's pay, per the plan.</param>
 /// <param name="ActualIncomeMonthly">Income that actually landed, averaged over the window.</param>
 /// <param name="MonthsAveraged">
