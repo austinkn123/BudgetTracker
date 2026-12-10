@@ -80,6 +80,7 @@ public class RequestBodyBindingTests
         var manager = new Mock<IBudgetPlanManager>();
         manager.Setup(m => m.CreateAsync(It.IsAny<BudgetPlan>(), CurrentUserId))
             .Callback<BudgetPlan, int>((p, _) => received = p).ReturnsAsync(Result<int>.Success(3));
+        manager.Setup(m => m.GetByIdAsync(3, CurrentUserId)).ReturnsAsync(() => Result<BudgetPlan>.Success(received!));
         manager.Setup(m => m.UpdateAsync(It.IsAny<BudgetPlan>(), CurrentUserId))
             .Callback<BudgetPlan, int>((p, _) => received = p).ReturnsAsync(Result<bool>.Success(true));
         await using var host = await StartHostAsync(app => app.MapGroup("/api/budget-plans").MapBudgetPlanEndpoints(), manager.Object);

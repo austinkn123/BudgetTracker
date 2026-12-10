@@ -67,8 +67,8 @@ public static class BudgetPlanEndpoints
     }
 
     /// <summary>
-    /// <c>POST /api/budget-plans</c> — creates a plan for the current user. 201 on success; 400 with <c>{ error }</c>
-    /// on a validation failure such as a duplicate name for the month.
+    /// <c>POST /api/budget-plans</c> — creates a plan for the current user. 201 with the saved plan, as
+    /// <c>GET /{id}</c> returns it; 400 with <c>{ error }</c> on a validation failure such as a duplicate name.
     /// </summary>
     /// <param name="request">The plan to create. Any plan or line ids in it are ignored.</param>
     /// <param name="manager">Budget plan workflow.</param>
@@ -81,9 +81,13 @@ public static class BudgetPlanEndpoints
     {
         var budgetPlan = ToBudgetPlan(request, currentUser.UserId, isNew: true);
         var result = await manager.CreateAsync(budgetPlan, currentUser.UserId);
-        return result.IsSuccess
-            ? Results.Created($"/api/budget-plans/{result.Value}", budgetPlan)
-            : Results.BadRequest(new { error = result.Error });
+        if (!result.IsSuccess)
+            return Results.BadRequest(new { error = result.Error });
+
+        // The body is the plan as GET /{id} reads it back, never the graph EF just saved: after the insert each
+        // line points back at the plan, and writing that cycle as JSON 500s a request whose plan was already saved.
+        var saved = await manager.GetByIdAsync(result.Value, currentUser.UserId);
+        return Results.Created($"/api/budget-plans/{result.Value}", saved.IsSuccess ? saved.Value : null);
     }
 
     /// <summary>

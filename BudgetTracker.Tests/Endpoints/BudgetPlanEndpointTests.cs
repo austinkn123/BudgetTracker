@@ -28,6 +28,7 @@ public class BudgetPlanEndpointTests
     public async Task Create_Success_Returns201()
     {
         _manager.Setup(m => m.CreateAsync(It.IsAny<BudgetPlan>(), 5)).ReturnsAsync(Result<int>.Success(3));
+        _manager.Setup(m => m.GetByIdAsync(3, 5)).ReturnsAsync(Result<BudgetPlan>.Success(new BudgetPlan { Id = 3, Name = "Baseline" }));
 
         var result = await BudgetPlanEndpoints.CreateAsync(new BudgetPlanRequest { Name = "Baseline" }, _manager.Object, _currentUser.Object);
 
