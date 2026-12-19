@@ -761,7 +761,7 @@ public class PlaidManager(
         // classified against that category rather than Plaid's suggestion.
         var existingByPlaidId = changes.Count == 0
             ? []
-            : (await transactionAccessor.GetByPlaidTransactionIdsAsync(changes.Select(t => t.TransactionId)))
+            : (await transactionAccessor.GetByPlaidTransactionIdsAsync(userId, changes.Select(t => t.TransactionId)))
                 .ToDictionary(t => t.PlaidTransactionId!);
 
         // A row still uncategorized follows how the user last filed its payee, ahead of Plaid's suggestion. Only this
@@ -798,14 +798,14 @@ public class PlaidManager(
             mapped.Add(engine.MapToBudgetTrackerTransaction(plaidTxn, resolvedAccountId.Value, categoryId, categoryType));
         }
 
-        var (inserted, updated) = await transactionAccessor.UpsertImportedAsync(mapped);
+        var (inserted, updated) = await transactionAccessor.UpsertImportedAsync(userId, mapped);
         var removed = 0;
         DateTime syncedAt;
         try
         {
             if (idsToDelete.Count > 0)
             {
-                removed = await transactionAccessor.DeleteByPlaidTransactionIdsAsync(idsToDelete);
+                removed = await transactionAccessor.DeleteByPlaidTransactionIdsAsync(userId, idsToDelete);
             }
 
             // Plaid's cached balances ride along on /transactions/sync for free (/accounts/balance/get is billed).

@@ -97,8 +97,8 @@ public interface ITransactionAccessor
     /// <returns>Category id by payee, keyed case-insensitively; payees never categorized are absent.</returns>
     Task<IReadOnlyDictionary<string, int>> GetLatestCategoryByPayeeAsync(int userId, IReadOnlyCollection<string> payees);
 
-    /// <summary>Already-imported rows carrying any of these Plaid transaction ids.</summary>
-    Task<IReadOnlyList<Transaction>> GetByPlaidTransactionIdsAsync(IEnumerable<string> plaidTransactionIds);
+    /// <summary>The user's already-imported rows carrying any of these Plaid transaction ids.</summary>
+    Task<IReadOnlyList<Transaction>> GetByPlaidTransactionIdsAsync(int userId, IEnumerable<string> plaidTransactionIds);
 
     /// <summary>
     /// The user's rows grouped by exact payee and category, for payee rules (BUD-24). Rows without a payee are left out,
@@ -132,12 +132,13 @@ public interface ITransactionAccessor
     /// <summary>
     /// Upsert a batch of Plaid-imported transactions, keyed by <see cref="Transaction.PlaidTransactionId"/>.
     /// Inserts new rows; updates merchant/amount/date/pending/type for existing ones, except that a row already paired as
-    /// a Transfer keeps its type. Returns counts (inserted, updated).
+    /// a Transfer keeps its type. Only rows owned by <paramref name="userId"/> are updated: an id already stored for
+    /// another user is never changed, and fails the whole batch on the unique index instead. Returns counts (inserted, updated).
     /// </summary>
-    Task<(int Inserted, int Updated)> UpsertImportedAsync(IEnumerable<Transaction> transactions);
+    Task<(int Inserted, int Updated)> UpsertImportedAsync(int userId, IEnumerable<Transaction> transactions);
 
-    /// <summary>Delete imported transactions by Plaid transaction id (used when Plaid reports removals).</summary>
-    Task<int> DeleteByPlaidTransactionIdsAsync(IEnumerable<string> plaidTransactionIds);
+    /// <summary>Delete the user's imported transactions by Plaid transaction id (used when Plaid reports removals).</summary>
+    Task<int> DeleteByPlaidTransactionIdsAsync(int userId, IEnumerable<string> plaidTransactionIds);
 
     /// <summary>
     /// Deletes the user's Plaid-imported transactions that came from the given Plaid accounts (disconnect and delete,

@@ -124,7 +124,7 @@ public class PlaidManagerSandboxSeedTests
         _plaidAccessor.Setup(a => a.SyncTransactionsAsync("access-new", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaidSyncResult([], [], [], "cursor-new"));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(13, "cursor-new", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((12, 0));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((12, 0));
     }
 
     /// <summary>Arranges a link that fails at the exchange, before anything is persisted.</summary>
