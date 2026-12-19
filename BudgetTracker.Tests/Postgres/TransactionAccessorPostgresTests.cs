@@ -758,8 +758,8 @@ public sealed class TransactionAccessorPostgresTests(PostgresFixture fixture)
             IsPending = pending
         };
 
-        var first = await WithAccessorAsync(a => a.UpsertImportedAsync([Import(-11.00m, pending: true)]));
-        var second = await WithAccessorAsync(a => a.UpsertImportedAsync([Import(-12.50m, pending: false)]));
+        var first = await WithAccessorAsync(a => a.UpsertImportedAsync(user.Id, [Import(-11.00m, pending: true)]));
+        var second = await WithAccessorAsync(a => a.UpsertImportedAsync(user.Id, [Import(-12.50m, pending: false)]));
 
         Assert.Equal((1, 0), first);
         Assert.Equal((0, 1), second);
@@ -774,5 +774,36 @@ public sealed class TransactionAccessorPostgresTests(PostgresFixture fixture)
         var postgres = Assert.IsType<PostgresException>(duplicate.InnerException);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
         Assert.Equal("UQ_Transactions_PlaidTransactionId", postgres.ConstraintName);
+    }
+
+    [PostgresFact]
+    public async Task Should_RejectTheBatchAndKeepTheirRow_When_UpsertingAPlaidIdStoredForAnotherUser()
+    {
+        var user = await fixture.UserAsync();
+        var other = await fixture.UserAsync();
+        var account = await fixture.AccountAsync(user.Id);
+        var otherAccount = await fixture.AccountAsync(other.Id);
+        var plaidId = $"ptx-{Guid.NewGuid():N}";
+        Transaction Import(int accountId, decimal amount) => new()
+        {
+            AccountId = accountId,
+            PlaidTransactionId = plaidId,
+            PlaidAccountId = "pa-1",
+            Amount = amount,
+            OccurredAt = new DateTime(2026, 9, 2),
+            TransactionType = Expense,
+            Payee = "Diner",
+            IsImported = true
+        };
+        await WithAccessorAsync(a => a.UpsertImportedAsync(other.Id, [Import(otherAccount.Id, -11.00m)]));
+
+        var rejected = await Assert.ThrowsAsync<DbUpdateException>(
+            () => WithAccessorAsync(a => a.UpsertImportedAsync(user.Id, [Import(account.Id, -99.00m)])));
+
+        Assert.Equal("UQ_Transactions_PlaidTransactionId", Assert.IsType<PostgresException>(rejected.InnerException).ConstraintName);
+        Assert.Equal(0, await WithAccessorAsync(a => a.DeleteByPlaidTransactionIdsAsync(user.Id, [plaidId])));
+        await using var context = fixture.CreateContext();
+        var stored = await context.Transactions.AsNoTracking().SingleAsync(t => t.PlaidTransactionId == plaidId);
+        Assert.Equal((otherAccount.Id, -11.00m), (stored.AccountId, stored.Amount));
     }
 }

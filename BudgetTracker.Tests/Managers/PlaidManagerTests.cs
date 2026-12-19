@@ -47,7 +47,7 @@ public class PlaidManagerTests
         // Every sync classifies against already-imported rows and then scans for own-account transfers.
         // Default to "nothing imported yet, nothing to pair"; tests that care override these.
         _txnAccessor
-            .Setup(a => a.GetByPlaidTransactionIdsAsync(It.IsAny<IEnumerable<string>>()))
+            .Setup(a => a.GetByPlaidTransactionIdsAsync(It.IsAny<int>(), It.IsAny<IEnumerable<string>>()))
             .ReturnsAsync([]);
         _txnAccessor
             .Setup(a => a.GetTransferCandidatesAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>>()))
@@ -244,7 +244,7 @@ public class PlaidManagerTests
                 RemovedTransactionIds: [],
                 NextCursor: "cursor-after"));
 
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
             .ReturnsAsync((1, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "cursor-after", It.IsAny<DateTime>()))
             .Returns(Task.CompletedTask);
@@ -257,7 +257,7 @@ public class PlaidManagerTests
         _itemAccessor.Verify(a => a.AddAsync(
             userId, "access-token-xyz", "plaid-item-1", "ins_3", "Chase", null,
             It.IsAny<IReadOnlyList<PlaidAccount>>()), Times.Once);
-        _txnAccessor.Verify(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()), Times.Once);
+        _txnAccessor.Verify(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()), Times.Once);
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public class PlaidManagerTests
             .ReturnsAsync(12);
         _plaidAccessor.Setup(a => a.SyncTransactionsAsync("access-token-2", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaidSyncResult([], [], [], "cursor-2"));
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(12, "cursor-2", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
 
         var result = await BuildSut().ExchangePublicTokenAsync(userId, "public-token-2");
@@ -498,9 +498,9 @@ public class PlaidManagerTests
                 RemovedTransactionIds: ["removed-1"],
                 NextCursor: "next-cursor"));
 
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
             .ReturnsAsync((0, 0));
-        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.Is<IEnumerable<string>>(ids => ids.Contains("removed-1"))))
+        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.IsAny<int>(), It.Is<IEnumerable<string>>(ids => ids.Contains("removed-1"))))
             .ReturnsAsync(1);
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "next-cursor", It.IsAny<DateTime>()))
             .Returns(Task.CompletedTask);
@@ -555,8 +555,8 @@ public class PlaidManagerTests
                 NextCursor: "next-cursor"));
 
         List<Transaction>? captured = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => captured = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => captured = t.ToList())
             .ReturnsAsync((1, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "next-cursor", It.IsAny<DateTime>()))
             .Returns(Task.CompletedTask);
@@ -612,8 +612,8 @@ public class PlaidManagerTests
                 NextCursor: "next-cursor"));
 
         List<Transaction>? captured = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => captured = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => captured = t.ToList())
             .ReturnsAsync((1, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "next-cursor", It.IsAny<DateTime>()))
             .Returns(Task.CompletedTask);
@@ -649,8 +649,8 @@ public class PlaidManagerTests
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "next-cursor", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
 
         var upserted = new List<Transaction>();
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(upserted.AddRange)
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => upserted.AddRange(t))
             .ReturnsAsync((incoming.Length, 0));
         return upserted;
     }
@@ -767,13 +767,13 @@ public class PlaidManagerTests
                 NextCursor: "next-cursor"));
 
         List<Transaction>? upserted = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => upserted = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => upserted = t.ToList())
             .ReturnsAsync((1, 0));
         List<string>? deleted = null;
         // Only the modified row was ever imported; the new $0 id matches nothing, so 1 row is removed.
-        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.IsAny<IEnumerable<string>>()))
-            .Callback<IEnumerable<string>>(ids => deleted = ids.ToList())
+        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.IsAny<int>(), It.IsAny<IEnumerable<string>>()))
+            .Callback<int, IEnumerable<string>>((_, ids) => deleted = ids.ToList())
             .ReturnsAsync(1);
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "next-cursor", It.IsAny<DateTime>()))
             .Returns(Task.CompletedTask);
@@ -811,11 +811,11 @@ public class PlaidManagerTests
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(item.Id, $"next-{item.Id}", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
         if (removedIds.Length > 0)
         {
-            _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.Is<IEnumerable<string>>(ids => ids.SequenceEqual(removedIds))))
+            _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(item.UserId, It.Is<IEnumerable<string>>(ids => ids.SequenceEqual(removedIds))))
                 .ReturnsAsync(removedIds.Length);
         }
         _upsertResults.Enqueue((inserted, updated));
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(item.UserId, It.IsAny<IEnumerable<Transaction>>()))
             .ReturnsAsync(() => _upsertResults.Dequeue());
     }
 
@@ -1356,7 +1356,7 @@ public class PlaidManagerTests
                 Modified: [],
                 RemovedTransactionIds: [],
                 NextCursor: "next-cursor"));
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((1, 0));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((1, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(item.Id, "next-cursor", It.IsAny<DateTime>()))
             .Returns(Task.CompletedTask);
     }
@@ -1596,7 +1596,7 @@ public class PlaidManagerTests
         _accountAccessor.Setup(a => a.GetByUserIdAsync(item.UserId)).ReturnsAsync(new List<Account>());
         _plaidAccessor.Setup(a => a.SyncTransactionsAsync($"token-{item.Id}", item.SyncCursor, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaidSyncResult([], [], [], "next"));
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(item.Id, "next", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
     }
 
@@ -1861,7 +1861,7 @@ public class PlaidManagerTests
             _categoryAccessor.Setup(a => a.GetByUserIdAsync(userId)).ReturnsAsync(categories);
         _plaidAccessor.Setup(a => a.SyncTransactionsAsync("access-token-xyz", "prev-cursor", It.IsAny<CancellationToken>()))
             .ReturnsAsync(syncResult);
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
         return plaidItem;
     }
 
@@ -1875,11 +1875,11 @@ public class PlaidManagerTests
         StubSyncWith(
             new PlaidSyncResult([], [ZelleIn()], [], "next-cursor"),
             [new Category { Id = 9, UserId = 5, Name = "Side gig", CategoryType = "Income" }]);
-        _txnAccessor.Setup(a => a.GetByPlaidTransactionIdsAsync(It.IsAny<IEnumerable<string>>()))
+        _txnAccessor.Setup(a => a.GetByPlaidTransactionIdsAsync(5, It.IsAny<IEnumerable<string>>()))
             .ReturnsAsync([new Transaction { Id = 40, PlaidTransactionId = "plaid-txn-1", CategoryId = 9, TransactionType = "Income" }]);
         List<Transaction>? captured = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => captured = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => captured = t.ToList())
             .ReturnsAsync((0, 1));
 
         await BuildSut().SyncAsync(5);
@@ -1898,8 +1898,8 @@ public class PlaidManagerTests
         _txnAccessor.Setup(a => a.GetLatestCategoryByPayeeAsync(5, It.Is<IReadOnlyCollection<string>>(p => p.SequenceEqual(new[] { "ZELLE FROM SAM" }))))
             .ReturnsAsync(new Dictionary<string, int> { ["ZELLE FROM SAM"] = 9 });
         List<Transaction>? captured = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => captured = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => captured = t.ToList())
             .ReturnsAsync((1, 0));
 
         await BuildSut().SyncAsync(5);
@@ -1923,8 +1923,8 @@ public class PlaidManagerTests
         _ruleAccessor.Setup(a => a.GetByUserIdAsync(5))
             .ReturnsAsync([new CategoryRule { Id = 1, UserId = 5, Pattern = "zelle from", MatchType = CategoryRuleMatchType.Contains, CategoryId = 12 }]);
         List<Transaction>? captured = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => captured = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => captured = t.ToList())
             .ReturnsAsync((1, 0));
 
         await BuildSut().SyncAsync(5);
@@ -1944,13 +1944,13 @@ public class PlaidManagerTests
                 new Category { Id = 9, UserId = 5, Name = "Side gig", CategoryType = "Income" },
                 new Category { Id = 12, UserId = 5, Name = "Gifts", CategoryType = "Income" },
             ]);
-        _txnAccessor.Setup(a => a.GetByPlaidTransactionIdsAsync(It.IsAny<IEnumerable<string>>()))
+        _txnAccessor.Setup(a => a.GetByPlaidTransactionIdsAsync(It.IsAny<int>(), It.IsAny<IEnumerable<string>>()))
             .ReturnsAsync([new Transaction { Id = 40, PlaidTransactionId = "plaid-txn-1", CategoryId = 9, TransactionType = "Income" }]);
         _ruleAccessor.Setup(a => a.GetByUserIdAsync(5))
             .ReturnsAsync([new CategoryRule { Id = 1, UserId = 5, Pattern = "zelle", MatchType = CategoryRuleMatchType.Contains, CategoryId = 12 }]);
         List<Transaction>? captured = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => captured = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => captured = t.ToList())
             .ReturnsAsync((0, 1));
 
         await BuildSut().SyncAsync(5);
@@ -1965,8 +1965,8 @@ public class PlaidManagerTests
             new PlaidSyncResult([ZelleIn()], [], [], "next-cursor"),
             [new Category { Id = 9, UserId = 5, Name = "Side gig", CategoryType = "Income", PlaidCategoryPrimary = "TRANSFER_IN" }]);
         List<Transaction>? captured = null;
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
-            .Callback<IEnumerable<Transaction>>(t => captured = t.ToList())
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => captured = t.ToList())
             .ReturnsAsync((1, 0));
 
         await BuildSut().SyncAsync(5);
@@ -2044,7 +2044,7 @@ public class PlaidManagerTests
         StubSyncWith(
             new PlaidSyncResult([], [], ["partner-leg"], "next-cursor"),
             [new Category { Id = 9, UserId = 5, Name = "Side gig", CategoryType = "Income" }]);
-        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.IsAny<IEnumerable<string>>())).ReturnsAsync(1);
+        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.IsAny<int>(), It.IsAny<IEnumerable<string>>())).ReturnsAsync(1);
         _txnAccessor.Setup(a => a.GetTransferCandidatesAsync(5, It.IsAny<IReadOnlyCollection<string>>()))
             .ReturnsAsync(
             [
@@ -2117,7 +2117,7 @@ public class PlaidManagerTests
             .ReturnsAsync(11);
         _plaidAccessor.Setup(a => a.SyncTransactionsAsync("access-token-xyz", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaidSyncResult([], [], [], "cursor-after"));
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "cursor-after", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
 
         await BuildSut().ExchangePublicTokenAsync(userId, "public-token");
@@ -2204,9 +2204,9 @@ public class PlaidManagerTests
             return step == failingStep ? new InvalidOperationException($"{step} failed") : null;
         }
 
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.Is<IEnumerable<Transaction>>(t => t.Any())))
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.Is<IEnumerable<Transaction>>(t => t.Any())))
             .Returns(() => FailAt("upsert") is { } ex ? Task.FromException<(int, int)>(ex) : Task.FromResult((1, 0)));
-        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.Is<IEnumerable<string>>(ids => ids.Contains("removed-1"))))
+        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(It.IsAny<int>(), It.Is<IEnumerable<string>>(ids => ids.Contains("removed-1"))))
             .Returns(() => FailAt("delete") is { } ex ? Task.FromException<int>(ex) : Task.FromResult(1));
         _itemAccessor.Setup(a => a.UpdateBalancesAsync(11, balances))
             .Returns(() => FailAt("balances") is { } ex ? Task.FromException(ex) : Task.CompletedTask);
@@ -2354,7 +2354,7 @@ public class PlaidManagerTests
         _plaidAccessor.Setup(a => a.SyncTransactionsAsync("access-token-xyz", null, It.IsAny<CancellationToken>()))
             .Callback(() => _calls.Add("plaid-sync"))
             .ReturnsAsync(new PlaidSyncResult([], [], [], "cursor-after"));
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>())).ReturnsAsync((0, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "cursor-after", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
 
         var result = await BuildSut().ExchangePublicTokenAsync(5, "public-token");
@@ -2471,7 +2471,7 @@ public class PlaidManagerTests
         var item = ItemFor("plaid-item-1");
         item.UserId = 42;
         ArrangeSyncForItem("plaid-item-1", item);
-        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<IEnumerable<Transaction>>()))
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
             .Callback(() => _calls.Add("upsert"))
             .ReturnsAsync((1, 0));
         _itemAccessor.Setup(a => a.UpdateSyncStateAsync(item.Id, "next-cursor", It.IsAny<DateTime>()))
