@@ -306,12 +306,19 @@ export interface AnalyzedPlan {
 
 export type PacingStatus = 'Ahead' | 'OnTrack' | 'Behind';
 
+/**
+ * Bills (Core lines) don't pace: one counts as on plan when it posts, up to what it bills. Only flexible
+ * (Buffer) money is expected to go evenly through the month.
+ */
 export interface PeriodPacing {
   daysElapsed: number;
   daysInMonth: number;
   daysPct: number;
   spentPct: number;
+  /** Where `spentPct` would be today on plan: bills posted so far plus flexible money spread evenly to today. */
+  expectedPct: number;
   projectedEnd: number;
+  /** Spending above (+) or below (-) where it would be today, as a share of the flexible money. */
   pacingDelta: number;
   status: PacingStatus;
   plannedExpenses: number;

@@ -104,25 +104,150 @@ public class BudgetAnalysisEngineTests
     }
 
     [Theory]
-    [InlineData(-45, PacingStatus.Ahead)]      // spentPct .45 vs daysPct .50 -> delta exactly -0.05
+    [InlineData(-45, PacingStatus.Ahead)]      // 45 spent vs 50 expected by mid-month -> delta exactly -0.05
     [InlineData(-50, PacingStatus.OnTrack)]    // delta 0
     [InlineData(-55, PacingStatus.Behind)]     // delta exactly +0.05
     public void Status_ThresholdsAreInclusiveAtFivePercent(int signedSpend, PacingStatus expected)
     {
-        var result = _sut.AnalyzeMonth([Expense(1, signedSpend, MidJune)], Plan(ExpenseLine(1, 100m)), MidJune);
+        var result = _sut.AnalyzeMonth(
+            [Expense(1, signedSpend, MidJune)], Plan(ExpenseLine(1, 100m, "Buffer")), MidJune);
 
         Assert.Equal(expected, result.Pacing.Status);
     }
 
     [Fact]
-    public void ProjectionAndPerDiem_UseLinearRunRate()
+    public void ProjectionAndPerDiem_UseLinearRunRateForFlexibleSpending()
     {
-        var pacing = _sut.AnalyzeMonth([Expense(1, -45m, MidJune)], Plan(ExpenseLine(1, 100m)), MidJune).Pacing;
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -45m, MidJune)], Plan(ExpenseLine(1, 100m, "Buffer")), MidJune).Pacing;
 
         Assert.Equal(90m, pacing.ProjectedEnd);        // 45 over 15 days, extrapolated to 30
         Assert.Equal(55m, pacing.Remaining);
         Assert.Equal(55m / 15, pacing.PerDiemToStay);
         Assert.Equal(0.45m, pacing.SpentPct);
+    }
+
+    // ---- Pacing: bills count when they post, only flexible spending paces (QA M1) ----
+
+    [Fact]
+    public void Should_StayOnTheTrail_When_RentPostsEarlyAndFlexibleSpendingIsOnPace()
+    {
+        // The QA repro: Dec 10 of 31 days, housing $3,130 (Core), $750 flexible. Rent and electric have posted;
+        // flexible spending is right where an even pace puts it. Linear pacing called this 75% spent on day 10.
+        var dec10 = new DateTime(2026, 12, 10);
+        var pacing = _sut.AnalyzeMonth(
+            [
+                Expense(1, -2450m, new DateTime(2026, 12, 3), categoryId: 1),
+                Expense(2, -143m, new DateTime(2026, 12, 9), categoryId: 1),
+                Expense(3, -242m, new DateTime(2026, 12, 8), categoryId: 2)
+            ],
+            Plan(ExpenseLine(1, 3130m, "Core"), ExpenseLine(2, 750m, "Buffer")),
+            dec10).Pacing;
+
+        Assert.Equal(PacingStatus.OnTrack, pacing.Status);
+        Assert.InRange(pacing.PacingDelta, -0.05m, 0.05m);
+    }
+
+    [Fact]
+    public void Should_NotCountAnUnpaidBill_As_SpendingSlowly()
+    {
+        // Rent hasn't posted yet and flexible spending is on pace: that's on the trail, not cruising.
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -200m, MidJune, categoryId: 2)],
+            Plan(ExpenseLine(1, 1000m, "Core"), ExpenseLine(2, 400m, "Buffer")),
+            MidJune).Pacing;
+
+        Assert.Equal(0m, pacing.PacingDelta);
+        Assert.Equal(PacingStatus.OnTrack, pacing.Status);
+    }
+
+    [Fact]
+    public void Should_MeasureThePaceAgainstFlexibleMoney_When_FlexibleSpendingRunsAhead()
+    {
+        // $300 of a $400 flexible plan by mid-June is $100 ahead of an even pace: a quarter of the flexible money.
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -1000m, MidJune, categoryId: 1), Expense(2, -300m, MidJune, categoryId: 2)],
+            Plan(ExpenseLine(1, 1000m, "Core"), ExpenseLine(2, 400m, "Buffer")),
+            MidJune).Pacing;
+
+        Assert.Equal(0.25m, pacing.PacingDelta);
+        Assert.Equal(PacingStatus.Behind, pacing.Status);
+    }
+
+    [Fact]
+    public void Should_CountABillOverItsPlan_As_SpendingFast()
+    {
+        // Electric planned at $150 came in at $180; flexible is exactly on pace. The $30 over is the whole gap.
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -180m, MidJune, categoryId: 1), Expense(2, -150m, MidJune, categoryId: 2)],
+            Plan(ExpenseLine(1, 150m, "Core"), ExpenseLine(2, 300m, "Buffer")),
+            MidJune).Pacing;
+
+        Assert.Equal(0.1m, pacing.PacingDelta);
+        Assert.Equal(PacingStatus.Behind, pacing.Status);
+    }
+
+    [Fact]
+    public void Should_CountAnAnnualBill_As_OnPlan_When_ItPosts()
+    {
+        // $1,200 a year of insurance is $100 a month on the plan, but the whole bill lands in one month.
+        var annual = new BudgetPlanEntry
+        {
+            CategoryId = 1, LineType = "Expense", Bucket = "Core", Cadence = "Annual", Amount = 1200m, MonthlyEquivalent = 100m
+        };
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -1200m, MidJune, categoryId: 1), Expense(2, -150m, MidJune, categoryId: 2)],
+            Plan(annual, ExpenseLine(2, 300m, "Buffer")),
+            MidJune).Pacing;
+
+        Assert.Equal(0m, pacing.PacingDelta);
+        Assert.Equal(PacingStatus.OnTrack, pacing.Status);
+    }
+
+    [Fact]
+    public void Should_PlaceTheExpectedMark_AtBillsPaidPlusFlexibleSpreadToToday()
+    {
+        // Rent $1,000 paid, $400 flexible half gone by mid-June: on plan, spending would be at $1,200 of $1,400.
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -1000m, MidJune, categoryId: 1), Expense(2, -200m, MidJune, categoryId: 2)],
+            Plan(ExpenseLine(1, 1000m, "Core"), ExpenseLine(2, 400m, "Buffer")),
+            MidJune).Pacing;
+
+        Assert.Equal(1200m / 1400m, pacing.ExpectedPct);
+        Assert.Equal(pacing.SpentPct, pacing.ExpectedPct);
+    }
+
+    [Fact]
+    public void Should_ProjectBillsAtPlanAndFlexibleAtItsRunRate()
+    {
+        // Mid-June: rent $1,000 still to come, electric $180 posted against $150, $150 of $400 flexible spent.
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -180m, MidJune, categoryId: 2), Expense(2, -150m, MidJune, categoryId: 3)],
+            Plan(ExpenseLine(1, 1000m, "Core"), ExpenseLine(2, 150m, "Core"), ExpenseLine(3, 400m, "Buffer")),
+            MidJune).Pacing;
+
+        Assert.Equal(1480m, pacing.ProjectedEnd);                // 330 spent + 1,000 rent + 150 more flexible
+        Assert.Equal(1550m - 330m, pacing.Remaining);
+        Assert.Equal((1550m - 330m - 1000m) / 15, pacing.PerDiemToStay);  // rent is spoken for
+    }
+
+    [Fact]
+    public void Should_MeasureAgainstTheWholePlan_When_NothingIsFlexible()
+    {
+        // An all-bills plan has no flexible money to measure against; $100 of unplanned spending is 10% of $1,000.
+        var pacing = _sut.AnalyzeMonth(
+            [Expense(1, -100m, MidJune, categoryId: 2)], Plan(ExpenseLine(1, 1000m, "Core")), MidJune).Pacing;
+
+        Assert.Equal(0.1m, pacing.PacingDelta);
+    }
+
+    [Fact]
+    public void Should_ReportNoPace_When_NothingIsPlanned()
+    {
+        var pacing = _sut.AnalyzeMonth([Expense(1, -30m, MidJune)], Plan(), MidJune).Pacing;
+
+        Assert.Equal(0m, pacing.PacingDelta);
+        Assert.Equal(0m, pacing.ExpectedPct);
     }
 
     [Fact]

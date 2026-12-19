@@ -113,11 +113,13 @@ const MonthHeader = ({ month, onMonthChange, performance, performanceError = nul
                   height={8}
                   barColor={overPlan ? semanticColors.overspend : semanticColors.income}
                 />
-                {/* Where the calendar has got to. Spend bar left of this marker is ahead of pace. */}
+                {/* Where spending would be today on plan: bills paid so far plus flexible money spread to
+                    today. Not the calendar, or rent on the 3rd would put the bar far past it. */}
                 <div
                   aria-hidden
+                  data-testid="pace-marker"
                   className="absolute -bottom-1 -top-1 w-0.5 bg-ink/40"
-                  style={{ left: `calc(${Math.min(pacing.daysPct * 100, 100)}% - 1px)` }}
+                  style={{ left: `calc(${Math.min(Math.max(pacing.expectedPct, 0) * 100, 100)}% - 1px)` }}
                 />
               </div>
             </div>

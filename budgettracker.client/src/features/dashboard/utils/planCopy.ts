@@ -1,7 +1,8 @@
 import { format, parseISO } from 'date-fns';
 
 /**
- * Warm, encouraging headline based on how far spending has drifted from elapsed time.
+ * Warm, encouraging headline based on how far spending has drifted from where the plan puts it today
+ * (bills as they post, flexible money spread evenly; see `PeriodPacing.pacingDelta`).
  *
  * Keyed off `pacingDelta` rather than the API's `status` field on purpose: these seven
  * bands (±0.15, ±0.05, 0.3) are finer than the three status buckets (±0.05), so deriving

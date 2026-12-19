@@ -35,6 +35,10 @@ public class BudgetAnalysisEngine : IBudgetAnalysisEngine
         // Plan entries always carry a concrete category id (or none at all), so a Dictionary is safe here.
         var plannedByCategory = new Dictionary<int, decimal>();
         var bucketByCategory = new Dictionary<int, string>();
+        // Core lines are bills. Billed is what one charges when it posts: the full Amount, so an annual bill counts
+        // whole in the month it lands, where its MonthlyEquivalent is only the share set aside each month.
+        var billedByCategory = new Dictionary<int, decimal>();
+        var coreMonthlyByCategory = new Dictionary<int, decimal>();
         decimal plannedTotal = 0, plannedCore = 0, plannedBuffer = 0;
         foreach (var line in plan.Entries)
         {
@@ -48,6 +52,11 @@ public class BudgetAnalysisEngine : IBudgetAnalysisEngine
             {
                 plannedByCategory[categoryId] = plannedByCategory.GetValueOrDefault(categoryId) + line.MonthlyEquivalent;
                 bucketByCategory[categoryId] = line.Bucket;
+                if (line.Bucket == CoreBucket)
+                {
+                    billedByCategory[categoryId] = billedByCategory.GetValueOrDefault(categoryId) + line.Amount;
+                    coreMonthlyByCategory[categoryId] = coreMonthlyByCategory.GetValueOrDefault(categoryId) + line.MonthlyEquivalent;
+                }
             }
         }
 
@@ -83,10 +92,19 @@ public class BudgetAnalysisEngine : IBudgetAnalysisEngine
             new(BufferBucket, plannedBuffer, actualBuffer)
         };
 
+        // Same split as actualCore: a category whose spend counts as Core is a bill.
+        var bills = bucketByCategory
+            .Where(c => c.Value == CoreBucket)
+            .Select(c => new Bill(
+                billedByCategory.GetValueOrDefault(c.Key),
+                coreMonthlyByCategory.GetValueOrDefault(c.Key),
+                actualByCategory[c.Key].Sum(t => -t.Amount)))
+            .ToList();
+
         return new PlanPerformance(
             new AnalyzedPlan(plan.Id, plan.Name, plan.PlanMonth),
             analyzedMonth,
-            ComputePacing(analyzedMonth, plannedTotal, actualTotal, now),
+            ComputePacing(analyzedMonth, now, plannedTotal, actualTotal, plannedBuffer, actualBuffer, bills),
             byCategory,
             byBucket,
             monthTxns.Where(t => t.TransactionType == Income).Sum(t => t.Amount),
@@ -137,29 +155,47 @@ public class BudgetAnalysisEngine : IBudgetAnalysisEngine
             ? $"trendMonths must be between {MinTrendMonths} and {MaxTrendMonths}"
             : null;
 
-    private static PeriodPacing ComputePacing(DateTime month, decimal plannedExpenses, decimal actualExpenses, DateTime now)
+    /// <summary>One bill category this month: what it charges when it posts, its monthly cost, and what has posted.</summary>
+    private sealed record Bill(decimal Billed, decimal Monthly, decimal Actual);
+
+    private static PeriodPacing ComputePacing(
+        DateTime month, DateTime now, decimal plannedExpenses, decimal actualExpenses,
+        decimal plannedBuffer, decimal actualBuffer, IReadOnlyList<Bill> bills)
     {
         // `month` always contains `now` (the caller derives one from the other), so day-of-month
         // IS days elapsed — no clamping needed.
         var daysInMonth = DateTime.DaysInMonth(month.Year, month.Month);
         var daysElapsed = now.Day;
+        var daysLeft = Math.Max(daysInMonth - daysElapsed, 0);
 
         var daysPct = (decimal)daysElapsed / daysInMonth;
         var spentPct = plannedExpenses > 0 ? actualExpenses / plannedExpenses : 0;
-        // With no elapsed days there is no run rate to extrapolate from.
-        var projectedEnd = daysElapsed <= 0 ? actualExpenses : actualExpenses / daysElapsed * daysInMonth;
-        var pacingDelta = spentPct - daysPct;
+
+        // Where spending would be today on plan. A bill counts as on plan the day it posts, up to what it bills, and
+        // anything past that is overspending. Only flexible money is expected to go evenly, day by day.
+        var expectedToDate = bills.Sum(b => Math.Min(b.Actual, b.Billed)) + plannedBuffer * daysPct;
+        var expectedPct = plannedExpenses > 0 ? expectedToDate / plannedExpenses : 0;
+
+        // Measured against the flexible money, since that is what a fast pace uses up. Against the whole plan only
+        // when nothing is flexible, so $100 too fast is 25% of a $400 buffer, not 3% of a plan that is mostly rent.
+        var paceBase = plannedBuffer > 0 ? plannedBuffer : plannedExpenses;
+        var pacingDelta = paceBase > 0 ? (actualExpenses - expectedToDate) / paceBase : 0;
 
         var status = pacingDelta <= -PacingTolerance ? PacingStatus.Ahead
             : pacingDelta >= PacingTolerance ? PacingStatus.Behind
             : PacingStatus.OnTrack;
 
+        // Bills still to come at their monthly cost, and flexible spending at its run rate so far.
+        // With no elapsed days there is no run rate to extrapolate from.
+        var billsToCome = bills.Sum(b => Math.Max(b.Monthly - b.Actual, 0));
+        var flexibleToCome = daysElapsed > 0 ? actualBuffer / daysElapsed * daysLeft : 0;
+        var projectedEnd = actualExpenses + billsToCome + flexibleToCome;
+
         var remaining = plannedExpenses - actualExpenses;
-        var daysLeft = Math.Max(daysInMonth - daysElapsed, 0);
 
         return new PeriodPacing(
-            daysElapsed, daysInMonth, daysPct, spentPct, projectedEnd, pacingDelta, status,
+            daysElapsed, daysInMonth, daysPct, spentPct, expectedPct, projectedEnd, pacingDelta, status,
             plannedExpenses, actualExpenses, remaining,
-            daysLeft > 0 ? remaining / daysLeft : 0);
+            daysLeft > 0 ? (remaining - billsToCome) / daysLeft : 0);
     }
 }
