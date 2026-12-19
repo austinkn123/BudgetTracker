@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { confirmSignIn, fetchAuthSession, getCurrentUser, signIn, signOut } from 'aws-amplify/auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clearUserStorage, USER_STORAGE_KEYS } from '../shared/utils/userStorage';
+import { createTestQueryClient } from '../test/renderWithQueryClient';
 import { AuthProvider } from './AuthContext';
 import { useAuth } from './useAuth';
 
@@ -16,16 +19,27 @@ vi.mock('aws-amplify/auth', () => ({
   confirmResetPassword: vi.fn(),
 }));
 
+const hub = vi.hoisted(() => ({ emit: (() => {}) as (event: string) => void }));
+
 vi.mock('aws-amplify/utils', () => ({
-  Hub: { listen: () => () => {} },
+  Hub: {
+    listen: (_channel: string, listener: (message: { payload: { event: string } }) => void) => {
+      hub.emit = (event) => listener({ payload: { event } });
+      return () => {};
+    },
+  },
 }));
 
 const amplifyError = (name: string, message: string) =>
   Object.assign(new Error(message), { name });
 
-const renderAuth = async () => {
+const renderAuth = async (queryClient: QueryClient = createTestQueryClient()) => {
   const hook = renderHook(() => useAuth(), {
-    wrapper: ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>,
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>{children}</AuthProvider>
+      </QueryClientProvider>
+    ),
   });
   await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
   return hook;
@@ -177,5 +191,69 @@ describe('AuthProvider TOTP MFA', () => {
 
     await expect(result.current.confirmMfa('000000')).rejects.toThrow('Invalid code received for user');
     expect(result.current.isAuthenticated).toBe(false);
+  });
+});
+
+describe('AuthProvider clearing the last person\'s data', () => {
+  const STORED = Object.values(USER_STORAGE_KEYS);
+
+  const signedInWithData = () => {
+    vi.mocked(getCurrentUser).mockResolvedValue({ username: 'user-1', userId: 'user-1' });
+    vi.mocked(fetchAuthSession).mockResolvedValue({
+      tokens: { idToken: { toString: () => 'id-token' } },
+    } as never);
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(['transactions'], [{ payee: 'Rent' }]);
+    STORED.forEach((key) => window.localStorage.setItem(key, '{}'));
+    window.localStorage.setItem('theme', 'dark');
+    return queryClient;
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    window.localStorage.clear();
+  });
+
+  // Amplify emits signedOut for every way out: the button, a 401, and sign-ups being closed.
+  it('drops cached queries and saved answers on sign-out, and keeps device settings', async () => {
+    const queryClient = signedInWithData();
+    const { result } = await renderAuth(queryClient);
+    expect(result.current.isAuthenticated).toBe(true);
+
+    act(() => hub.emit('signedOut'));
+
+    expect(queryClient.getQueryCache().getAll()).toEqual([]);
+    expect(STORED.map((key) => window.localStorage.getItem(key))).toEqual(STORED.map(() => null));
+    expect(window.localStorage.getItem('theme')).toBe('dark');
+    expect(result.current.isAuthenticated).toBe(false);
+  });
+
+  it('drops saved answers when the session ended while the app was closed', async () => {
+    const queryClient = signedInWithData();
+    vi.mocked(getCurrentUser).mockRejectedValue(
+      amplifyError('UserUnAuthenticatedException', 'User needs to be authenticated to call this API.'),
+    );
+
+    await renderAuth(queryClient);
+
+    expect(STORED.map((key) => window.localStorage.getItem(key))).toEqual(STORED.map(() => null));
+  });
+
+  it('keeps saved answers when the session only could not be checked', async () => {
+    const queryClient = signedInWithData();
+    vi.mocked(getCurrentUser).mockRejectedValue(amplifyError('NetworkError', 'A network error has occurred.'));
+
+    await renderAuth(queryClient);
+
+    expect(STORED.map((key) => window.localStorage.getItem(key))).toEqual(STORED.map(() => '{}'));
+  });
+
+  it('still signs out when storage is blocked', () => {
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+
+    expect(clearUserStorage).not.toThrow();
+    removeItem.mockRestore();
   });
 });

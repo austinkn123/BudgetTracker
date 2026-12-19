@@ -267,12 +267,12 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Transaction>> GetByPlaidTransactionIdsAsync(IEnumerable<string> plaidTransactionIds)
+    public async Task<IReadOnlyList<Transaction>> GetByPlaidTransactionIdsAsync(int userId, IEnumerable<string> plaidTransactionIds)
     {
         var ids = plaidTransactionIds.Distinct().ToList();
         return await context.Transactions
             .AsNoTracking()
-            .Where(t => t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
+            .Where(t => t.Account.UserId == userId && t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
             .ToListAsync();
     }
 
@@ -375,7 +375,7 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
     }
 
     /// <inheritdoc />
-    public async Task<(int Inserted, int Updated)> UpsertImportedAsync(IEnumerable<Transaction> transactions)
+    public async Task<(int Inserted, int Updated)> UpsertImportedAsync(int userId, IEnumerable<Transaction> transactions)
     {
         var incoming = transactions.ToList();
         if (incoming.Count == 0)
@@ -388,7 +388,7 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
             .ToList();
 
         var existing = await context.Transactions
-            .Where(t => t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
+            .Where(t => t.Account.UserId == userId && t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
             .ToDictionaryAsync(t => t.PlaidTransactionId!, t => t);
 
         var inserted = 0;
@@ -433,14 +433,14 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
     }
 
     /// <inheritdoc />
-    public async Task<int> DeleteByPlaidTransactionIdsAsync(IEnumerable<string> plaidTransactionIds)
+    public async Task<int> DeleteByPlaidTransactionIdsAsync(int userId, IEnumerable<string> plaidTransactionIds)
     {
         var ids = plaidTransactionIds.Distinct().ToList();
         if (ids.Count == 0)
             return 0;
 
         var toRemove = await context.Transactions
-            .Where(t => t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
+            .Where(t => t.Account.UserId == userId && t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
             .ToListAsync();
 
         if (toRemove.Count == 0)

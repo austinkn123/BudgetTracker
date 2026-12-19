@@ -1,3 +1,4 @@
+using BudgetTracker.Domain.Common;
 using BudgetTracker.Domain.Engines;
 using BudgetTracker.Domain.Models;
 using BudgetTracker.Domain.Models.CashFlow;
@@ -170,6 +171,48 @@ public class CashFlowEngineTests
 
         Assert.False(result.IsSuccess);
     }
+
+    [Theory]
+    [InlineData(CashFlowGrouping.Day, 999)]
+    [InlineData(CashFlowGrouping.Week, 999 * 7)]
+    public void PeriodLimit_AllowsAThousandPeriodsAndRejectsOneMore(CashFlowGrouping groupBy, int daysToLastPeriod)
+    {
+        var from = new DateTime(2020, 1, 5);                                                      // a Sunday
+        var lastAllowed = from.AddDays(daysToLastPeriod);
+        var step = groupBy == CashFlowGrouping.Day ? 1 : 7;
+
+        Assert.Equal(1000, Build(new CashFlowQuery(from, lastAllowed, groupBy), []).Periods.Count);
+        Assert.False(TryBuild(new CashFlowQuery(from, lastAllowed.AddDays(step), groupBy)).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(CashFlowGrouping.Day)]
+    [InlineData(CashFlowGrouping.Week)]
+    [InlineData(CashFlowGrouping.Month)]
+    [InlineData(CashFlowGrouping.Year)]
+    public void WholeCalendar_IsRejected_NotBuiltOrThrown(CashFlowGrouping groupBy)
+    {
+        Assert.False(TryBuild(new CashFlowQuery(DateTime.MinValue, DateTime.MaxValue, groupBy)).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("0001-01-01", "0001-01-02")]                                                      // its week starts before the calendar
+    [InlineData("9999-12-30", "9999-12-31")]                                                      // its week ends after the calendar
+    public void EdgeOfTheCalendar_IsRejected_NotThrown(string from, string to)
+    {
+        Assert.False(TryBuild(new CashFlowQuery(DateTime.Parse(from), DateTime.Parse(to), CashFlowGrouping.Week)).IsSuccess);
+    }
+
+    [Fact]
+    public void NullFrom_WithAFarFutureTo_IsRejected()
+    {
+        var query = new CashFlowQuery(null, D(10, 20, 3000), CashFlowGrouping.Day);
+
+        Assert.False(TryBuild(query, Expense(1, -10m, D(10, 2))).IsSuccess);
+    }
+
+    private Result<CashFlowReport> TryBuild(CashFlowQuery query, params Transaction[] rows) =>
+        _sut.BuildReport(query, rows, [], new Dictionary<string, decimal>(), Today);
 
     // ── Money in / out ──────────────────────────────────────────────────────
 

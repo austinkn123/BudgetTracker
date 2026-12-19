@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Hub } from 'aws-amplify/utils';
 import {
   getCurrentUser,
@@ -13,6 +14,7 @@ import {
   confirmResetPassword,
   signOut,
 } from 'aws-amplify/auth';
+import { clearUserStorage } from '../shared/utils/userStorage';
 import { AuthContext, type AuthContextType, type AuthUser, type SignInResult } from './authContextValue';
 
 /** Name shown for this account in the authenticator app. */
@@ -23,6 +25,7 @@ type AuthProviderProps = {
 };
 
 export const AuthProvider = ({ children }: AuthProviderProps) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [idToken, setIdToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -41,7 +44,10 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
           email: currentUser.signInDetails?.loginId || '',
         });
         setIdToken(token || null);
-      } catch {
+      } catch (error) {
+        // The session ended while the app was closed, so no signedOut event will come. A failed check (offline) is not
+        // that: the same person may still be signed in, and keeps their answers.
+        if ((error as Error).name === 'UserUnAuthenticatedException') clearUserStorage();
         setUser(null);
         setIdToken(null);
       } finally {
@@ -55,6 +61,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   useEffect(() => {
     const unsubscribe = Hub.listen('auth', ({ payload }) => {
       if (payload.event === 'signedOut') {
+        // Every way out emits this (the button, a 401, sign-ups closed), so the next person on this device starts clean.
+        queryClient.clear();
+        clearUserStorage();
         setUser(null);
         setIdToken(null);
       } else if (payload.event === 'signInWithRedirect') {
@@ -63,7 +72,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [queryClient]);
 
   const completeSignIn = async () => {
     const session = await fetchAuthSession();

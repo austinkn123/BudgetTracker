@@ -22,7 +22,7 @@ public interface ICashFlowEngine
     /// balances undo, beyond the in-window rows, to walk back from today's balance.
     /// </param>
     /// <param name="today">The current date; a bucket ending after it takes today's balance.</param>
-    /// <returns>The report, or a failure when From is after To.</returns>
+    /// <returns>The report, or a failure when From is after To or the window holds more than 1,000 periods.</returns>
     Result<CashFlowReport> BuildReport(
         CashFlowQuery query,
         IReadOnlyList<Transaction> transactions,

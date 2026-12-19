@@ -463,7 +463,7 @@ public class TransactionAccessorTests : IDisposable
     {
         await SeedAsync(Row(1, type: "Transfer", amount: -500m, plaidId: "p1", transferAccountId: 2));
 
-        await BuildSut().UpsertImportedAsync([Row(0, type: "Expense", amount: -505m, plaidId: "p1")]);
+        await BuildSut().UpsertImportedAsync(UserId, [Row(0, type: "Expense", amount: -505m, plaidId: "p1")]);
 
         var row = await ReloadAsync(1);
         Assert.Equal("Transfer", row.TransactionType);
@@ -476,7 +476,7 @@ public class TransactionAccessorTests : IDisposable
     {
         await SeedAsync(Row(1, type: "Income", amount: 40m, plaidId: "p1"));
 
-        await BuildSut().UpsertImportedAsync([Row(0, type: "Expense", amount: 40m, plaidId: "p1")]);
+        await BuildSut().UpsertImportedAsync(UserId, [Row(0, type: "Expense", amount: 40m, plaidId: "p1")]);
 
         Assert.Equal("Expense", (await ReloadAsync(1)).TransactionType);
     }
@@ -487,7 +487,7 @@ public class TransactionAccessorTests : IDisposable
         // BUD-9: "my choice sticks on future syncs of the same transaction".
         await SeedAsync(Row(1, plaidId: "p1", plaidCategory: "GENERAL_MERCHANDISE", categoryId: 7));
 
-        await BuildSut().UpsertImportedAsync([Row(0, plaidId: "p1", plaidCategory: "FOOD_AND_DRINK", categoryId: 9)]);
+        await BuildSut().UpsertImportedAsync(UserId, [Row(0, plaidId: "p1", plaidCategory: "FOOD_AND_DRINK", categoryId: 9)]);
 
         Assert.Equal(7, (await ReloadAsync(1)).CategoryId);
     }
@@ -498,7 +498,7 @@ public class TransactionAccessorTests : IDisposable
         // BUD-9: the original suggestion stays visible after an override, so it is stored, not discarded.
         await SeedAsync(Row(1, plaidId: "p1", plaidCategory: "GENERAL_MERCHANDISE", categoryId: 7));
 
-        await BuildSut().UpsertImportedAsync([Row(0, plaidId: "p1", plaidCategory: "FOOD_AND_DRINK", categoryId: 9)]);
+        await BuildSut().UpsertImportedAsync(UserId, [Row(0, plaidId: "p1", plaidCategory: "FOOD_AND_DRINK", categoryId: 9)]);
 
         var row = await ReloadAsync(1);
         Assert.Equal("FOOD_AND_DRINK", row.PlaidCategoryPrimary);
@@ -510,9 +510,33 @@ public class TransactionAccessorTests : IDisposable
     {
         await SeedAsync(Row(1, plaidId: "p1", categoryId: null));
 
-        await BuildSut().UpsertImportedAsync([Row(0, plaidId: "p1", categoryId: 9)]);
+        await BuildSut().UpsertImportedAsync(UserId, [Row(0, plaidId: "p1", categoryId: 9)]);
 
         Assert.Equal(9, (await ReloadAsync(1)).CategoryId);
+    }
+
+    [Fact]
+    public async Task Upsert_NeverChangesAnotherUsersRow()
+    {
+        await SeedAsync(Row(1, accountId: 3, amount: -10m, plaidId: "p1"));                     // account 3 is someone else's
+
+        // The in-memory provider has no unique index, so the row lands as a new one here; Postgres rejects the batch.
+        await BuildSut().UpsertImportedAsync(UserId, [Row(0, amount: -99m, plaidId: "p1")]);
+
+        Assert.Equal(-10m, (await ReloadAsync(1)).Amount);
+    }
+
+    // ── DeleteByPlaidTransactionIdsAsync ────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteByPlaidTransactionIds_RemovesOnlyTheUsersRows()
+    {
+        await SeedAsync(Row(1, plaidId: "p1"), Row(2, plaidId: "p2"), Row(3, accountId: 3, plaidId: "p3"));
+
+        var deleted = await BuildSut().DeleteByPlaidTransactionIdsAsync(UserId, ["p1", "p3", "missing"]);
+
+        Assert.Equal(1, deleted);
+        Assert.Equal([2, 3], await _context.Transactions.AsNoTracking().Select(t => t.Id).OrderBy(id => id).ToListAsync());
     }
 
     // ── DeleteImportedByPlaidAccountIdsAsync (BUD-10) ───────────────────────
@@ -582,9 +606,19 @@ public class TransactionAccessorTests : IDisposable
     {
         await SeedAsync(Row(1, plaidId: "p1"), Row(2, plaidId: "p2"), Row(3));
 
-        var rows = await BuildSut().GetByPlaidTransactionIdsAsync(["p2", "missing"]);
+        var rows = await BuildSut().GetByPlaidTransactionIdsAsync(UserId, ["p2", "missing"]);
 
         Assert.Equal([2], rows.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task GetByPlaidTransactionIds_SkipsRowsOwnedBySomeoneElse()
+    {
+        await SeedAsync(Row(1, plaidId: "p1"), Row(2, accountId: 3, plaidId: "p2"));
+
+        var rows = await BuildSut().GetByPlaidTransactionIdsAsync(UserId, ["p1", "p2"]);
+
+        Assert.Equal([1], rows.Select(r => r.Id));
     }
 
     [Fact]
