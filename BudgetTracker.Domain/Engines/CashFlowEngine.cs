@@ -15,6 +15,10 @@ public partial class CashFlowEngine : ICashFlowEngine
     private const string Expense = "Expense";
     private const string OtherSource = "Other";
 
+    // Every period is a row in the report and a pass over the balance rows, so one request must not ask for millions.
+    // Roomy for real use: almost three years of days, or 83 years of months.
+    private const int MaxPeriods = 1000;
+
     /// <inheritdoc />
     public Result<CashFlowReport> BuildReport(
         CashFlowQuery query,
@@ -34,6 +38,9 @@ public partial class CashFlowEngine : ICashFlowEngine
 
         // All (no From) starts at the first transaction; with none there is nothing to chart.
         var from = query.From?.Date ?? transactions.Where(t => t.OccurredAt.Date <= to).Min(t => (DateTime?)t.OccurredAt.Date);
+        if (from is DateTime earliest && ExceedsMaxPeriods(query.GroupBy, earliest, to))
+            return Result<CashFlowReport>.Failure("Choose a shorter date range or a larger grouping");
+
         var window = from is DateTime start ? InWindow(transactions, start, to) : [];
         var posted = window.Where(t => !t.IsPending).ToList();
 
@@ -56,6 +63,23 @@ public partial class CashFlowEngine : ICashFlowEngine
                 .Select(g => new CategorySpend(g.Key, -g.Sum(t => t.Amount)))
                 .ToList(),
             currentBalance));
+    }
+
+    private static bool ExceedsMaxPeriods(CashFlowGrouping groupBy, DateTime from, DateTime to)
+    {
+        // A bucket in the calendar's first or last year can start or end outside what DateTime holds.
+        if (from.Year == DateTime.MinValue.Year || to.Year == DateTime.MaxValue.Year)
+            return true;
+
+        var bucket = BucketStart(from, groupBy);
+        for (var count = 1; count <= MaxPeriods; count++)
+        {
+            bucket = NextBucket(bucket, groupBy);
+            if (bucket > to)
+                return false;
+        }
+
+        return true;
     }
 
     private static List<CashFlowPeriod> Periods(
