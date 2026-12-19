@@ -3,6 +3,7 @@ import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { plaidService } from '../../../shared/services/plaid.service';
 import type { PlaidConnectionView, PlaidSyncSummary } from '../../../shared/types/api';
 import { errorMessage as extractMessage } from '../../../shared/utils/errorMessage';
+import { USER_STORAGE_KEYS } from '../../../shared/utils/userStorage';
 import { PLAID_CONNECTIONS_QUERY_KEY, usePlaidConnections } from './usePlaidConnections';
 
 /**
@@ -15,7 +16,7 @@ export interface SavedPlaidLink {
   reconnectItemId: number | null;
 }
 
-const PLAID_LINK_STORAGE_KEY = 'plaid-link';
+const PLAID_LINK_STORAGE_KEY = USER_STORAGE_KEYS.plaidLink;
 
 export const savePlaidLink = (link: SavedPlaidLink) =>
   localStorage.setItem(PLAID_LINK_STORAGE_KEY, JSON.stringify(link));

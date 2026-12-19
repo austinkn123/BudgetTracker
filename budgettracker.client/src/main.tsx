@@ -31,8 +31,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <ThemeProvider>
-        <AuthProvider>
-          <QueryClientProvider client={queryClient}>
+        {/* Outside AuthProvider, which empties the cache on sign-out. */}
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
             <TooltipProvider delayDuration={200}>
               {/* Last-resort boundary for errors outside the app shell (e.g. the auth pages). */}
               <ErrorBoundary>
@@ -40,8 +41,8 @@ createRoot(document.getElementById('root')!).render(
               </ErrorBoundary>
             </TooltipProvider>
             {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
-          </QueryClientProvider>
-        </AuthProvider>
+          </AuthProvider>
+        </QueryClientProvider>
       </ThemeProvider>
     </BrowserRouter>
   </StrictMode>,
