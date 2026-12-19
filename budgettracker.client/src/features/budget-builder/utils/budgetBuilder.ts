@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { z } from 'zod';
 import type { BudgetPlan, BudgetPlanEntry, Category, MoneyMap } from '../../../shared/types/api';
+import { USER_STORAGE_KEYS } from '../../../shared/utils/userStorage';
 
 /**
  * The step-by-step budget builder's draft: the active plan's expense lines sorted into three plain-language steps, each
@@ -189,7 +190,7 @@ export const addItem = (draft: Draft, step: StepKey, category: Category, bankMon
 
 // ---- Saved drafts: the answers so far, kept in localStorage so a reload or a closed tab doesn't lose them ----
 
-const DRAFT_KEY = 'bt:budget-builder:draft';
+const DRAFT_KEY = USER_STORAGE_KEYS.budgetDraft;
 
 /** The screens a saved draft can reopen on, in the order the builder shows them. */
 export const RESUMABLE_SCREENS = ['income', 'bills', 'everyday', 'yearly', 'review'] as const;
