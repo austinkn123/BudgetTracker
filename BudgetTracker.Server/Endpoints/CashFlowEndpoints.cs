@@ -18,7 +18,7 @@ public static class CashFlowEndpoints
     /// <summary>
     /// <c>GET /api/cash-flow</c> — the cash-flow report. Dates are yyyy-MM-dd; <paramref name="to"/> and
     /// <paramref name="compareTo"/> include their whole day; any zone suffix is ignored; no <paramref name="from"/> means All. 400 with
-    /// <c>{ error }</c> for an unknown <paramref name="groupBy"/> or a From after To.
+    /// <c>{ error }</c> for an unknown <paramref name="groupBy"/>, a From after To, or a window of more than 1,000 periods.
     /// </summary>
     /// <param name="from">First day of the window, or null for All.</param>
     /// <param name="to">Last day of the window.</param>
