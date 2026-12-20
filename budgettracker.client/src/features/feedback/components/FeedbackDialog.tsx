@@ -84,7 +84,7 @@ const FeedbackDialog = ({ open, onClose, page }: FeedbackDialogProps) => {
             required
             autoFocus
           />
-          <p className="text-xs text-ink-muted">Sent with your account and the page you're on, so we can follow up.</p>
+          <p className="text-xs text-ink-muted">Sent with your account and the page you're on. Want a reply? Include your email in the message.</p>
         </div>
       )}
     </Modal>

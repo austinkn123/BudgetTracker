@@ -65,4 +65,11 @@ describe('FeedbackDialog', () => {
 
     expect(within(dialog).getByText('3 / 2000')).toBeInTheDocument();
   });
+
+  it('promises no follow-up the inbox cannot give, and says how to get a reply (QA L6)', () => {
+    const { dialog } = renderDialog();
+
+    expect(dialog).not.toHaveTextContent('so we can follow up');
+    expect(dialog).toHaveTextContent('Want a reply? Include your email in the message.');
+  });
 });
