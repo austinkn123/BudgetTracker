@@ -88,10 +88,10 @@ describe('api failure handling', () => {
     vi.unstubAllGlobals();
   });
 
-  it('on 401 logs the failure with its correlation id, signs out and redirects to /login', async () => {
+  it('on 401 logs the failure with its correlation id and signs out, leaving the page for the router', async () => {
+    // Signing out tells AuthContext, and ProtectedRoute then sends the user to /login with this page as next.
+    // A full reload here would lose that page.
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    // jsdom does not implement navigation, so assigning location.href would throw a
-    // "Not implemented" error; stub the global so the redirect target can be asserted.
     const location = { href: 'http://localhost/budgets' };
     vi.stubGlobal('location', location);
     respondWith(401, { 'x-correlation-id': 'unauth-id' });
@@ -103,7 +103,7 @@ describe('api failure handling', () => {
     expect(logged).toContain('(401)');
     expect(logged).toContain('unauth-id');
     expect(signOut).toHaveBeenCalledTimes(1);
-    expect(window.location.href).toBe('/login');
+    expect(window.location.href).toBe('http://localhost/budgets');
   });
 
   it('on the sign-ups-closed 403 signs out and sends the account to /signup', async () => {

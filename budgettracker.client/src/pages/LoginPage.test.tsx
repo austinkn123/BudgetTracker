@@ -9,12 +9,13 @@ const confirmMfa = vi.fn();
 const resendSignUpCode = vi.fn();
 vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ signIn, confirmMfa, resendSignUpCode }) }));
 
-const renderLogin = () =>
+const renderLogin = (entry = '/login') =>
   render(
-    <MemoryRouter initialEntries={['/login']}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<p>Dashboard</p>} />
+        <Route path="/transactions" element={<p>Transactions</p>} />
         <Route path="/signup" element={<p>Enter your code</p>} />
       </Routes>
     </MemoryRouter>,
@@ -33,6 +34,39 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     signIn.mockResolvedValue({ step: 'done' });
     renderLogin();
+
+    await submitPassword(user);
+
+    expect(await screen.findByText('Dashboard')).toBeInTheDocument();
+  });
+
+  it('returns to the page that asked for sign-in', async () => {
+    const user = userEvent.setup();
+    signIn.mockResolvedValue({ step: 'done' });
+    renderLogin('/login?next=%2Ftransactions');
+
+    await submitPassword(user);
+
+    expect(await screen.findByText('Transactions')).toBeInTheDocument();
+  });
+
+  it('returns to that page after the authenticator code too', async () => {
+    const user = userEvent.setup();
+    signIn.mockResolvedValue({ step: 'totp' });
+    confirmMfa.mockResolvedValue(undefined);
+    renderLogin('/login?next=%2Ftransactions');
+
+    await submitPassword(user);
+    await user.type(await screen.findByLabelText('6-digit code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+
+    expect(await screen.findByText('Transactions')).toBeInTheDocument();
+  });
+
+  it('ignores a next that points off the app', async () => {
+    const user = userEvent.setup();
+    signIn.mockResolvedValue({ step: 'done' });
+    renderLogin('/login?next=%2F%2Fevil.example');
 
     await submitPassword(user);
 

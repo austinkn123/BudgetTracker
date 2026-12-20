@@ -30,7 +30,15 @@ test('a rejected session removes it too', async ({ page }) => {
   await page.getByRole('button', { name: 'Open navigation menu' }).click();
   await page.getByRole('link', { name: 'Transactions' }).click();
 
-  // The app reloads on /login here and signIn() seeds the session again, so only the draft is checked. A read that
-  // lands mid-reload loses its page context and throws, which would end the poll, so it counts as "not yet" instead.
-  await expect.poll(() => savedDraft(page).catch(() => 'reloading')).toBeNull();
+  // No reload: sign-in waits on /login and returns to the page that was rejected.
+  await expect(page).toHaveURL(/\/login\?next=%2Ftransactions$/);
+  expect(await savedDraft(page)).toBeNull();
+});
+
+test('a link opened signed out goes to sign-in, keeping the page as next', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/transactions?q=rent');
+
+  await expect(page).toHaveURL(/\/login\?next=%2Ftransactions%3Fq%3Drent$/);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });

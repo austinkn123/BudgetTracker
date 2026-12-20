@@ -33,8 +33,9 @@ api.interceptors.response.use(
   async (error) => {
     logFailedRequest(error);
     if (error.response?.status === 401) {
+      // AuthContext hears the sign-out and ProtectedRoute sends the user to /login with this page as next. No reload:
+      // it would drop that page.
       await signOut();
-      window.location.href = '/login';
     } else if (isSignUpsClosed(error)) {
       // A new account past the user cap gets no profile, so nothing in the app can load for it.
       await signOut();

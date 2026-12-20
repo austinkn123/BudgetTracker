@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, Button, Input } from '../shared/components/ui';
 import AuthLayout from './AuthLayout';
 import { useAuth } from '../auth/useAuth';
+import { safeNextPath } from '../auth/loginRedirect';
 import type { SignInResult } from '../auth/authContextValue';
 import {
   loginSchema,
@@ -22,6 +23,9 @@ const groupKey = (key: string) => key.match(/.{1,4}/g)?.join(' ') ?? key;
 
 const LoginPage = () => {
   const navigate = useNavigate();
+  // The page that sent the user here (ProtectedRoute), so signing in returns to it.
+  const [searchParams] = useSearchParams();
+  const next = safeNextPath(searchParams.get('next'));
   const { signIn, confirmMfa, resendSignUpCode } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -47,7 +51,7 @@ const LoginPage = () => {
 
     try {
       const result = await signIn(values.email, values.password);
-      if (result.step === 'done') navigate('/');
+      if (result.step === 'done') navigate(next, { replace: true });
       else setMfaStep(result);
     } catch (err) {
       // Signed up but never entered the emailed code: send a fresh one and ask for it.
@@ -68,7 +72,7 @@ const LoginPage = () => {
 
     try {
       await confirmMfa(code);
-      navigate('/');
+      navigate(next, { replace: true });
     } catch (err) {
       setError(messageOf(err));
     } finally {
