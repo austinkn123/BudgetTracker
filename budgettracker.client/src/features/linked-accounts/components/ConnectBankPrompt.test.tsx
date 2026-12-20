@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,9 +13,19 @@ vi.mock('../../../shared/api', () => ({
 }));
 
 // Plaid Link is a third-party iframe; a button stands in that completes the flow on click.
+const plaidScript = vi.hoisted(() => ({ blocked: false }));
 vi.mock('./PlaidLinkLauncher', () => ({
-  default: function PlaidLinkLauncherMock({ onSuccess }: { onSuccess: (publicToken: string) => void }) {
+  default: function PlaidLinkLauncherMock({
+    onSuccess,
+    onLoadError,
+  }: {
+    onSuccess: (publicToken: string) => void;
+    onLoadError: () => void;
+  }) {
     const [captured] = useState(() => onSuccess);
+    useEffect(() => {
+      if (plaidScript.blocked) onLoadError();
+    }, [onLoadError]);
     return (
       <button type="button" onClick={() => captured('public-sandbox-token')}>
         Finish Plaid Link
@@ -34,6 +44,7 @@ const renderPrompt = () =>
 describe('ConnectBankPrompt', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    plaidScript.blocked = false;
   });
 
   it('asks someone with no bank linked to connect one', async () => {
@@ -97,6 +108,22 @@ describe('ConnectBankPrompt', () => {
     await user.click(await screen.findByRole('button', { name: 'Connect a bank' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't start linking your bank. Please try again.");
+    expect(screen.getByRole('button', { name: 'Connect a bank' })).toBeEnabled();
+  });
+
+  it("says why when Plaid's script can't load, instead of leaving the button stuck (QA L1)", async () => {
+    const user = userEvent.setup();
+    plaidScript.blocked = true;
+    apiMock.get.mockResolvedValue({ data: [] });
+    apiMock.post.mockResolvedValue({ data: { linkToken: 'link-token', expiration: '' } });
+
+    renderPrompt();
+
+    await user.click(await screen.findByRole('button', { name: 'Connect a bank' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Plaid couldn't load, so your bank can't be linked right now.",
+    );
     expect(screen.getByRole('button', { name: 'Connect a bank' })).toBeEnabled();
   });
 });

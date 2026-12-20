@@ -31,6 +31,7 @@ const ConnectBank = ({ description }: ConnectBankPromptProps) => {
     errorMessage,
     prepareLink,
     clearLinkToken,
+    handleLinkLoadError,
     handleLinkSuccess,
     clearError,
   } = useLinkedAccounts();
@@ -55,7 +56,12 @@ const ConnectBank = ({ description }: ConnectBankPromptProps) => {
       {errorMessage && <Alert severity="error" message={errorMessage} onClose={clearError} />}
 
       {linkToken && (
-        <PlaidLinkLauncher linkToken={linkToken} onSuccess={handleLinkSuccess} onExit={clearLinkToken} />
+        <PlaidLinkLauncher
+          linkToken={linkToken}
+          onSuccess={handleLinkSuccess}
+          onExit={clearLinkToken}
+          onLoadError={handleLinkLoadError}
+        />
       )}
     </div>
   );

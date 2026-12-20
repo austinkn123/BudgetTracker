@@ -32,6 +32,7 @@ const LinkedAccountsSection = () => {
     prepareLink,
     prepareReconnect,
     clearLinkToken,
+    handleLinkLoadError,
     handleLinkSuccess,
     refresh,
     disconnect,
@@ -143,6 +144,7 @@ const LinkedAccountsSection = () => {
           linkToken={linkToken}
           onSuccess={handleLinkSuccess}
           onExit={clearLinkToken}
+          onLoadError={handleLinkLoadError}
         />
       )}
 

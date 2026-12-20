@@ -13,7 +13,8 @@ import { loadPlaidLink, useLinkedAccounts } from '../hooks/useLinkedAccounts';
  */
 const PlaidOAuthPage = () => {
   const [saved] = useState(loadPlaidLink);
-  const { linkToken, errorMessage, handleLinkSuccess, clearLinkToken, justLinked } = useLinkedAccounts(saved);
+  const { linkToken, errorMessage, handleLinkSuccess, handleLinkLoadError, clearLinkToken, justLinked } =
+    useLinkedAccounts(saved);
   const [isDone, setIsDone] = useState(false);
 
   if (!saved) return <Navigate to="/settings" replace />;
@@ -49,6 +50,7 @@ const PlaidOAuthPage = () => {
             clearLinkToken();
             setIsDone(true);
           }}
+          onLoadError={handleLinkLoadError}
         />
       )}
     </div>

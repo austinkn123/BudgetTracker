@@ -18,6 +18,10 @@ export interface SavedPlaidLink {
 
 const PLAID_LINK_STORAGE_KEY = USER_STORAGE_KEYS.plaidLink;
 
+/** Shown when Plaid's script can't load; it can only be retried by reloading the page. */
+export const PLAID_LOAD_ERROR =
+  "Plaid couldn't load, so your bank can't be linked right now. Check your connection or content blocker, then reload the page.";
+
 export const savePlaidLink = (link: SavedPlaidLink) =>
   localStorage.setItem(PLAID_LINK_STORAGE_KEY, JSON.stringify(link));
 
@@ -58,6 +62,8 @@ export interface UseLinkedAccountsResult {
   prepareReconnect: (plaidItemId: number) => Promise<void>;
   /** Clear the prepared link token after the Plaid Link UI exits. */
   clearLinkToken: () => void;
+  /** Plaid's script couldn't load: drop the prepared session and say why, so the button isn't stuck. */
+  handleLinkLoadError: () => void;
   /**
    * Finish a successful Link session. Reconnect clears the needs-sign-in flag, then syncs (a sync
    * that still fails flags it again); a new institution exchanges the public_token and runs its
@@ -197,6 +203,11 @@ export const useLinkedAccounts = (resume?: SavedPlaidLink | null): UseLinkedAcco
     clearPlaidLink();
   }, []);
 
+  const handleLinkLoadError = useCallback(() => {
+    clearLinkToken();
+    setErrorMessage(PLAID_LOAD_ERROR);
+  }, [clearLinkToken]);
+
   const clearError = useCallback(() => setErrorMessage(null), []);
 
   const refresh = useCallback(async () => {
@@ -254,6 +265,7 @@ export const useLinkedAccounts = (resume?: SavedPlaidLink | null): UseLinkedAcco
     prepareLink,
     prepareReconnect,
     clearLinkToken,
+    handleLinkLoadError,
     handleLinkSuccess,
     refresh,
     disconnect,
