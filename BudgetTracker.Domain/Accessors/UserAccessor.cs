@@ -13,6 +13,9 @@ public class UserAccessor(BudgetTrackerDbContext context) : IUserAccessor
         try
         {
             await context.SaveChangesAsync();
+            // Provisioning runs at the start of a request on the request's DbContext. Left tracked, the user would be
+            // linked to every row the request then saves, and a response holding one of those rows would carry it.
+            context.Entry(user).State = EntityState.Detached;
             return user.Id;
         }
         catch (DbUpdateException ex) when (ex.IsUniqueViolationOf(UniqueViolation.UserCognitoSub))
