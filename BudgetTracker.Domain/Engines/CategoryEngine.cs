@@ -40,5 +40,6 @@ public class CategoryEngine : ICategoryEngine
     public string DuplicateNameError(string name) => $"A category named \"{name}\" already exists";
 
     /// <inheritdoc />
-    public string InUseError() => "Category is in use and cannot be deleted";
+    public string InUseError() =>
+        "This category still has transactions or budget plan lines. Move them to another category, then delete it.";
 }

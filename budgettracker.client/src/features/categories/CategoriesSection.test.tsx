@@ -18,6 +18,7 @@ const GROCERIES: Category = {
 const USAGE: CategoryUsage[] = [
   { categoryId: 7, transactionCount: 3, inflowSince: 0, outflowSince: -120 },
 ];
+const usage = vi.hoisted(() => ({ rows: [] as CategoryUsage[] }));
 
 const mutations = vi.hoisted(() => ({
   create: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('./hooks/useCategories', () => ({
 vi.mock('./hooks/useCategoryUsage', () => ({
   useCategoryUsage: (since: string) => {
     usageSinceArg.value = since;
-    return { data: USAGE };
+    return { data: usage.rows };
   },
 }));
 // A bank with three whole months of history: the card averages over those, like the plan table.
@@ -59,6 +60,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  usage.rows = USAGE;
   mutations.create.mockReset().mockResolvedValue(undefined);
   mutations.update.mockReset().mockResolvedValue(undefined);
   mutations.remove.mockReset().mockResolvedValue(undefined);
@@ -98,14 +100,46 @@ describe('CategoriesSection', () => {
     );
   });
 
-  it('asks for confirmation before deleting a category', async () => {
+  it('says up front that a category in use must be emptied first, and offers no delete (QA M7)', async () => {
     const user = renderSection();
 
     await user.click(screen.getByRole('button', { name: 'Delete Groceries' }));
 
-    const confirm = await screen.findByRole('dialog', { name: 'Delete category?' });
-    expect(confirm).toHaveTextContent('Delete Groceries? It is used in 3 transactions');
+    const dialog = await screen.findByRole('dialog', { name: "Can't delete Groceries yet" });
+    expect(dialog).toHaveTextContent(
+      'Groceries still has 3 transactions. Move them to another category, then delete it.',
+    );
+    expect(within(dialog).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mutations.remove).not.toHaveBeenCalled();
+  });
+
+  it('asks for confirmation before deleting a category nothing uses', async () => {
+    usage.rows = [];
+    const user = renderSection();
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete category?' });
+    expect(dialog).toHaveTextContent("Delete Groceries? This can't be undone.");
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(mutations.remove).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it("shows the server's reason inside the dialog when the delete is refused (QA M7)", async () => {
+    usage.rows = [];
+    const reason = 'This category is used by rules: "uber". Delete or change those rules first.';
+    mutations.remove.mockRejectedValue(Object.assign(new Error('400'), { response: { data: { error: reason } } }));
+    const user = renderSection();
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete category?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(reason);
+    expect(screen.getByRole('dialog', { name: 'Delete category?' })).toBeInTheDocument();
   });
 
   it('averages over the same months as the plan table, not always 12', () => {

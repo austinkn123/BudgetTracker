@@ -67,10 +67,7 @@ export const useCategoryMutations = ({
       setStatusError(null);
       setStatusMessage('Category deleted.');
     },
-    onError: (error: Error) => {
-      setStatusMessage(null);
-      setStatusError(errorMessage(error, "Couldn't delete the category. Please try again."));
-    },
+    // No onError: the delete dialog shows the server's reason itself, in front of the page's banner.
   });
 
   return {

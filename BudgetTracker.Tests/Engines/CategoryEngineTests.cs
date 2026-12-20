@@ -67,6 +67,8 @@ public class CategoryEngineTests
     [Fact]
     public void Should_ReturnTheInUseMessage_When_BuildingInUseError()
     {
-        Assert.Equal("Category is in use and cannot be deleted", _engine.InUseError());
+        Assert.Equal(
+            "This category still has transactions or budget plan lines. Move them to another category, then delete it.",
+            _engine.InUseError());
     }
 }

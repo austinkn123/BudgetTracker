@@ -9,7 +9,7 @@ using Moq;
 namespace BudgetTracker.Tests.Endpoints;
 
 /// <summary>
-/// Handler-level tests for category create/update: validation failures (including duplicate names) are a 400 with an
+/// Handler-level tests for category create/update/delete: validation failures (duplicate names, a category in use) are a 400 with an
 /// <c>{ error }</c> body, never a 500 from the unique index.
 /// </summary>
 public class CategoryEndpointTests
@@ -115,5 +115,37 @@ public class CategoryEndpointTests
 
         Assert.Equal(StatusCodes.Status200OK, EndpointAssert.StatusOf(result));
         Assert.Equal((new DateTime(2026, 9, 1), DateTimeKind.Unspecified), (passed!.Value, passed.Value.Kind));
+    }
+
+    [Fact]
+    public async Task Delete_Success_Returns204()
+    {
+        _manager.Setup(m => m.DeleteAsync(8, 5)).ReturnsAsync(Result<bool>.Success(true));
+
+        var result = await CategoryEndpoints.DeleteAsync(8, _manager.Object, _currentUser.Object);
+
+        Assert.Equal(StatusCodes.Status204NoContent, EndpointAssert.StatusOf(result));
+    }
+
+    [Fact]
+    public async Task Delete_InUse_Returns400WithErrorBody()
+    {
+        const string inUse = "This category still has transactions or budget plan lines. Move them to another category, then delete it.";
+        _manager.Setup(m => m.DeleteAsync(8, 5)).ReturnsAsync(Result<bool>.Failure(inUse));
+
+        var result = await CategoryEndpoints.DeleteAsync(8, _manager.Object, _currentUser.Object);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
+        Assert.Equal(inUse, EndpointAssert.ErrorOf(result));
+    }
+
+    [Fact]
+    public async Task Delete_MissingCategory_Returns404()
+    {
+        _manager.Setup(m => m.DeleteAsync(8, 5)).ReturnsAsync(Result<bool>.Failure("Category not found"));
+
+        var result = await CategoryEndpoints.DeleteAsync(8, _manager.Object, _currentUser.Object);
+
+        Assert.Equal(StatusCodes.Status404NotFound, EndpointAssert.StatusOf(result));
     }
 }

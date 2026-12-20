@@ -42,18 +42,29 @@ public static class CategoryEndpoints
 
         categoryGroup.MapPut("/{id}", UpdateAsync);
 
-        categoryGroup.MapDelete("/{id}", async (int id, ICategoryManager manager, ICurrentUserProvider currentUser) =>
-        {
-            var result = await manager.DeleteAsync(id, currentUser.UserId);
-            if (result.IsSuccess)
-                return Results.NoContent();
-
-            return result.Error == "Category not found"
-                ? Results.NotFound()
-                : Results.BadRequest(result.Error);
-        });
+        categoryGroup.MapDelete("/{id}", DeleteAsync);
 
         return categoryGroup;
+    }
+
+    /// <summary>
+    /// <c>DELETE /api/categories/{id}</c> — deletes one of the current user's categories. 204 on success; 404 when it
+    /// does not exist; 400 with <c>{ error }</c> when transactions, plan lines or rules still use it, so the client can
+    /// show the reason instead of a generic failure.
+    /// </summary>
+    /// <param name="id">The category to delete.</param>
+    /// <param name="manager">Category workflow.</param>
+    /// <param name="currentUser">The authenticated user.</param>
+    /// <returns>The HTTP result.</returns>
+    public static async Task<IResult> DeleteAsync(int id, ICategoryManager manager, ICurrentUserProvider currentUser)
+    {
+        var result = await manager.DeleteAsync(id, currentUser.UserId);
+        if (result.IsSuccess)
+            return Results.NoContent();
+
+        return result.Error == "Category not found"
+            ? Results.NotFound()
+            : Results.BadRequest(new { error = result.Error });
     }
 
     /// <summary>

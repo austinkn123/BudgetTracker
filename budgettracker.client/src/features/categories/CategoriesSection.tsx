@@ -3,10 +3,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Trash2 } from 'lucide-react';
 import {
+  Alert,
   Badge,
   Button,
   Card,
-  ConfirmModal,
   Input,
   Modal,
   ModalActions,
@@ -19,6 +19,7 @@ import type { Category } from '../../shared/types/api';
 import { PLAID_CATEGORY_OPTIONS } from '../../shared/constants/plaidCategories';
 import { categorySchema, type CategoryFormValues } from '../../shared/validation/categorySchema';
 import { currency } from '../../shared/utils/format';
+import { errorMessage } from '../../shared/utils/errorMessage';
 import { useBudgetPlans } from '../budget-plans/hooks/useBudgetPlans';
 import { useMoneyMap } from '../money-map/hooks/useMoneyMap';
 import { AVERAGE_MONTHS, lastMonths } from '../money-map/utils/moneyMap';
@@ -53,6 +54,15 @@ const SEGMENT_STYLE: Record<CategorySegment, { bar: string; measure: string; emp
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** What still uses a category, e.g. "3 transactions and 1 budget plan line"; empty when nothing we know of does. */
+const usedBy = (row: RankedCategory) =>
+  [
+    row.transactions > 0 ? plural(row.transactions, 'transaction') : null,
+    row.planEntries > 0 ? plural(row.planEntries, 'budget plan line') : null,
+  ]
+    .filter(Boolean)
+    .join(' and ');
+
 const CATEGORY_TYPE_OPTIONS = [
   { value: 'Income', label: 'Income' },
   { value: 'Expense', label: 'Expense' },
@@ -81,6 +91,8 @@ const CategoriesSection = ({
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add');
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RankedCategory | null>(null);
+  // Shown inside the delete dialog: the page's banner sits behind the modal.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [segment, setSegment] = useState<CategorySegment>('spending');
   const { control, handleSubmit, reset } = useForm<CategoryFormValues>({
     resolver: zodResolver(categorySchema),
@@ -180,11 +192,30 @@ const CategoriesSection = ({
     }
   });
 
+  const openDelete = (row: RankedCategory) => {
+    setDeleteError(null);
+    setDeleteTarget(row);
+  };
+
+  const closeDelete = () => {
+    setDeleteTarget(null);
+    setDeleteError(null);
+  };
+
   const onConfirmDelete = async () => {
     if (!deleteTarget) return;
-    await deleteCategory.mutateAsync(deleteTarget.category.id);
-    setDeleteTarget(null);
+    setDeleteError(null);
+    try {
+      await deleteCategory.mutateAsync(deleteTarget.category.id);
+      closeDelete();
+    } catch (error) {
+      // Older transactions (outside the usage window) or a rule can still refuse it; the server says which.
+      setDeleteError(errorMessage(error, "Couldn't delete the category. Please try again."));
+    }
   };
+
+  // The server refuses to delete a category that transactions or plan lines still use, so say so before offering it.
+  const deleteBlockedBy = deleteTarget ? usedBy(deleteTarget) : '';
 
   const isSaving = createCategory.isPending || updateCategory.isPending || deleteCategory.isPending;
 
@@ -255,7 +286,7 @@ const CategoriesSection = ({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => setDeleteTarget(row)}
+                      onClick={() => openDelete(row)}
                       aria-label={`Delete ${row.category.name}`}
                       className="h-8 w-8 shrink-0 rounded-full p-0 hover:bg-error/10 hover:text-error"
                     >
@@ -276,7 +307,7 @@ const CategoriesSection = ({
                   label={row.category.name}
                   variant="outline"
                   onClick={() => openEditDialog(row.category)}
-                  onDelete={() => setDeleteTarget(row)}
+                  onDelete={() => openDelete(row)}
                 />
               ))}
               <span>No transactions or plan lines, so deleting one changes no figure.</span>
@@ -317,26 +348,44 @@ const CategoriesSection = ({
         />
       </Modal>
 
-      <ConfirmModal
+      <Modal
         open={deleteTarget !== null}
-        title="Delete category?"
-        message={
-          deleteTarget ? (
-            <>
-              Delete <strong>{deleteTarget.category.name}</strong>? It is used in{' '}
-              {deleteTarget.transactions} transactions and {deleteTarget.planEntries} budget plan
-              entries. This can't be undone.
-            </>
+        onClose={closeDelete}
+        title={deleteBlockedBy ? `Can't delete ${deleteTarget?.category.name} yet` : 'Delete category?'}
+        maxWidth="xs"
+        disableBackdropClose={isSaving}
+        actions={
+          deleteBlockedBy ? (
+            <Button onClick={closeDelete} className="ml-auto">
+              OK
+            </Button>
           ) : (
-            ''
+            <ModalActions
+              onCancel={closeDelete}
+              onConfirm={() => void onConfirmDelete()}
+              confirmLabel="Delete"
+              confirmVariant="destructive"
+              isPending={isSaving}
+            />
           )
         }
-        confirmLabel="Delete"
-        destructive
-        isPending={isSaving}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={onConfirmDelete}
-      />
+      >
+        {deleteTarget && (
+          <p className="text-sm text-ink-muted">
+            {deleteBlockedBy ? (
+              <>
+                {deleteTarget.category.name} still has {deleteBlockedBy}. Move them to another category, then
+                delete it.
+              </>
+            ) : (
+              <>
+                Delete <strong>{deleteTarget.category.name}</strong>? This can't be undone.
+              </>
+            )}
+          </p>
+        )}
+        {deleteError && <Alert severity="error" message={deleteError} />}
+      </Modal>
     </Card>
   );
 };
