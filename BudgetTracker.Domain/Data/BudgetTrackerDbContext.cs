@@ -42,6 +42,8 @@ public class BudgetTrackerDbContext(DbContextOptions<BudgetTrackerDbContext> opt
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Transaction search compares unaccent(...) on both sides, so "cafe" finds "Café".
+        modelBuilder.HasPostgresExtension("unaccent");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BudgetTrackerDbContext).Assembly);
     }
 }

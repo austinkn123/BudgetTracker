@@ -213,9 +213,12 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
         {
             var pattern = LikePattern.Contains(filter.Search.Trim());
             // Postgres LIKE is case-sensitive; ILIKE keeps the old SQL Server (CI collation) behaviour in-database.
+            // unaccent on both sides makes it accent-insensitive too, so "cafe" finds "Café Olé".
             query = query.Where(t =>
-                (t.Payee != null && EF.Functions.ILike(t.Payee, pattern, LikePattern.EscapeCharacter)) ||
-                (t.Notes != null && EF.Functions.ILike(t.Notes, pattern, LikePattern.EscapeCharacter)));
+                (t.Payee != null &&
+                 EF.Functions.ILike(EF.Functions.Unaccent(t.Payee), EF.Functions.Unaccent(pattern), LikePattern.EscapeCharacter)) ||
+                (t.Notes != null &&
+                 EF.Functions.ILike(EF.Functions.Unaccent(t.Notes), EF.Functions.Unaccent(pattern), LikePattern.EscapeCharacter)));
         }
 
         return query;

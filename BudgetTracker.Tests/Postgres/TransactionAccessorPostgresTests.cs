@@ -209,6 +209,26 @@ public sealed class TransactionAccessorPostgresTests(PostgresFixture fixture)
     }
 
     [PostgresFact]
+    public async Task Should_IgnoreAccents_When_Searching()
+    {
+        // QA L5: "cafe" did not find "Café Olé".
+        var user = await fixture.UserAsync();
+        var account = await fixture.AccountAsync(user.Id);
+        var at = new DateTime(2026, 5, 1, 10, 0, 0);
+        var accented = Row(account.Id, at.AddMinutes(2), payee: "Café Olé");
+        var plain = Row(account.Id, at.AddMinutes(1), payee: "Square", notes: "cafe latte");
+        var miss = Row(account.Id, at, payee: "Tea House");
+        await fixture.TransactionsAsync(accented, plain, miss);
+
+        async Task<int[]> SearchAsync(string term) =>
+            (await WithAccessorAsync(a => a.GetFilteredAsync(user.Id, new TransactionFilter(Search: term)))).Select(t => t.Id).ToArray();
+
+        Assert.Equal([accented.Id, plain.Id], await SearchAsync("cafe"));
+        Assert.Equal([accented.Id, plain.Id], await SearchAsync("CAFÉ"));
+        Assert.Equal([accented.Id], await SearchAsync("ole"));
+    }
+
+    [PostgresFact]
     public async Task Should_TreatLikeWildcardsLiterally_When_SearchContainsPercentUnderscoreOrBackslash()
     {
         var user = await fixture.UserAsync();
