@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { BudgetPlan, Category, CategoryUsage } from '../../../shared/types/api';
-import { rankCategories, usageSince } from './rankCategories';
+import type { BudgetPlan, Category, CategoryUsage, MoneyMap } from '../../../shared/types/api';
+import { rankCategories, usageSince, usageWindow } from './rankCategories';
 
 const category = (id: number, name: string, categoryType = 'Expense'): Category => ({
   id,
@@ -94,5 +94,19 @@ describe('usageSince', () => {
 
   it('includes that date itself at exactly midnight', () => {
     expect(usageSince(new Date(2026, 10, 5))).toBe('2025-11-05');
+  });
+});
+
+describe('usageWindow', () => {
+  const now = new Date(2026, 11, 10, 9, 0);
+
+  // QA M3: the card divided by 12 while the plan table above it divided by the months of history.
+  it('uses the money map\'s window, so the card and the plan table average the same months', () => {
+    const map = { from: '2026-09-11T00:00:00', months: 12, monthsAveraged: 3 } as MoneyMap;
+    expect(usageWindow(map, now)).toEqual({ since: '2026-09-11', months: 3 });
+  });
+
+  it('is the last 12 months until the money map has loaded', () => {
+    expect(usageWindow(undefined, now)).toEqual({ since: '2025-12-11', months: 12 });
   });
 });

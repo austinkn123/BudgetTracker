@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ErrorState, PageHeader, Skeleton } from '../../../shared/components/ui';
 import ConnectBankPrompt from '../../linked-accounts/components/ConnectBankPrompt';
 import { useMoneyMap } from '../../money-map/hooks/useMoneyMap';
-import { AVERAGE_MONTHS, normalIncome, splitMonth } from '../../money-map/utils/moneyMap';
+import { AVERAGE_MONTHS, averagedMonths, normalIncome, splitMonth } from '../../money-map/utils/moneyMap';
 import BudgetTable from '../../money-map/components/BudgetTable';
 import PlanTab from '../PlanTab';
 
@@ -23,7 +23,13 @@ const BudgetPage = () => {
       ) : isPending || !map || !split ? (
         <Skeleton height={520} className="rounded-xl" />
       ) : (
-        <BudgetTable lines={map.lines} months={map.months} income={normalIncome(map)} plan={split.plan} actual={split.actual} />
+        <BudgetTable
+          lines={map.lines}
+          months={averagedMonths(map)}
+          income={normalIncome(map)}
+          plan={split.plan}
+          actual={split.actual}
+        />
       )}
 
       <PlanTab />

@@ -22,6 +22,15 @@ export const AVERAGE_MONTHS = 12;
 const sum = (lines: MoneyMapLine[], pick: (l: MoneyMapLine) => number) =>
   lines.reduce((total, line) => total + pick(line), 0);
 
+/**
+ * The whole months every average is over: the window, or fewer when the bank history is shorter. Label and divide by
+ * this, not `months`, or a bank linked three months ago reads as "the last 12 months".
+ */
+export const averagedMonths = (map: MoneyMap) => map.monthsAveraged ?? map.months;
+
+/** "the last month" or "the last 3 months". */
+export const lastMonths = (months: number) => (months === 1 ? 'the last month' : `the last ${months} months`);
+
 /** A normal month's pay: the plan's figure, or what actually landed when there is no plan. */
 export const normalIncome = (map: MoneyMap) => map.plannedIncomeMonthly || map.actualIncomeMonthly;
 

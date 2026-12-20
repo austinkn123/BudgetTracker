@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { MoneyMap, MoneyMapLine } from '../../../shared/types/api';
-import { biggestOverrun, billsSetAside, groupLines, lineStatus, planFlow, splitMonth, timeline } from './moneyMap';
+import {
+  averagedMonths,
+  biggestOverrun,
+  billsSetAside,
+  groupLines,
+  lastMonths,
+  lineStatus,
+  planFlow,
+  splitMonth,
+  timeline,
+} from './moneyMap';
 
 const line = (over: Partial<MoneyMapLine>): MoneyMapLine => ({
   categoryId: 1,
@@ -143,5 +153,25 @@ describe('planFlow', () => {
 
   it('reports a zero share when there is no income', () => {
     expect(planFlow([line({ bucket: 'Core', planMonthly: 100 })], 0)[0].share).toBe(0);
+  });
+});
+
+describe('averagedMonths', () => {
+  const map = { months: 12 } as MoneyMap;
+
+  it('is the whole months the server averaged over, so short history is not labelled as 12 months', () => {
+    expect(averagedMonths({ ...map, monthsAveraged: 3 })).toBe(3);
+  });
+
+  it('falls back to the window when the server does not say', () => {
+    expect(averagedMonths(map)).toBe(12);
+    expect(averagedMonths({ ...map, monthsAveraged: null })).toBe(12);
+  });
+});
+
+describe('lastMonths', () => {
+  it('reads naturally for one month and for several', () => {
+    expect(lastMonths(1)).toBe('the last month');
+    expect(lastMonths(3)).toBe('the last 3 months');
   });
 });

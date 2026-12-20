@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Category, CategoryUsage } from '../../shared/types/api';
+import type { Category, CategoryUsage, MoneyMap } from '../../shared/types/api';
 import CategoriesSection from './CategoriesSection';
 
 const GROCERIES: Category = {
@@ -29,7 +29,16 @@ vi.mock('./hooks/useCategories', () => ({
   useCategories: () => ({ data: [GROCERIES], isLoading: false, error: null }),
 }));
 vi.mock('./hooks/useCategoryUsage', () => ({
-  useCategoryUsage: () => ({ data: USAGE }),
+  useCategoryUsage: (since: string) => {
+    usageSinceArg.value = since;
+    return { data: USAGE };
+  },
+}));
+// A bank with three whole months of history: the card averages over those, like the plan table.
+const MAP = { from: '2026-09-11T00:00:00', months: 12, monthsAveraged: 3 } as MoneyMap;
+const usageSinceArg = vi.hoisted(() => ({ value: '' }));
+vi.mock('../money-map/hooks/useMoneyMap', () => ({
+  useMoneyMap: () => ({ data: MAP }),
 }));
 vi.mock('../budget-plans/hooks/useBudgetPlans', () => ({
   useBudgetPlans: () => ({ data: [], isLoading: false, error: null }),
@@ -97,5 +106,14 @@ describe('CategoriesSection', () => {
     const confirm = await screen.findByRole('dialog', { name: 'Delete category?' });
     expect(confirm).toHaveTextContent('Delete Groceries? It is used in 3 transactions');
     expect(mutations.remove).not.toHaveBeenCalled();
+  });
+
+  it('averages over the same months as the plan table, not always 12', () => {
+    renderSection();
+
+    expect(usageSinceArg.value).toBe('2026-09-11');
+    // $120 over three months.
+    expect(screen.getByRole('button', { name: /^Groceries/ })).toHaveTextContent('$40/mo');
+    expect(screen.getByText(/over the last 3 months/)).toBeInTheDocument();
   });
 });

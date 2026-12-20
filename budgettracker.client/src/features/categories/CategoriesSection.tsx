@@ -20,12 +20,14 @@ import { PLAID_CATEGORY_OPTIONS } from '../../shared/constants/plaidCategories';
 import { categorySchema, type CategoryFormValues } from '../../shared/validation/categorySchema';
 import { currency } from '../../shared/utils/format';
 import { useBudgetPlans } from '../budget-plans/hooks/useBudgetPlans';
+import { useMoneyMap } from '../money-map/hooks/useMoneyMap';
+import { AVERAGE_MONTHS, lastMonths } from '../money-map/utils/moneyMap';
 import { useCategories } from './hooks/useCategories';
 import { useCategoryMutations } from './hooks/useCategoryMutations';
 import { useCategoryUsage } from './hooks/useCategoryUsage';
 import {
   rankCategories,
-  usageSince,
+  usageWindow,
   type CategorySegment,
   type RankedCategory,
 } from './utils/rankCategories';
@@ -35,8 +37,6 @@ type CategoriesSectionProps = {
   setStatusMessage: (message: string | null) => void;
   setStatusError: (message: string | null) => void;
 };
-
-const WINDOW_MONTHS = 12;
 
 const SEGMENTS = [
   { value: 'spending', label: 'Spending' },
@@ -66,8 +66,10 @@ const CategoriesSection = ({
   setStatusError,
 }: CategoriesSectionProps) => {
   const { data: categories = [] } = useCategories();
-  // A calendar date, so the key holds for the whole day instead of changing every render.
-  const since = usageSince(new Date(), WINDOW_MONTHS);
+  // The plan table's window and divisor (one shared query), so a category's $/mo is the same in both. A calendar date,
+  // so the key holds for the whole day instead of changing every render.
+  const { data: map } = useMoneyMap(AVERAGE_MONTHS);
+  const { since, months } = usageWindow(map, new Date());
   const { data: usage = [] } = useCategoryUsage(since);
   const { data: budgetPlans = [] } = useBudgetPlans();
   const { createCategory, updateCategory, deleteCategory } = useCategoryMutations({
@@ -189,7 +191,7 @@ const CategoriesSection = ({
   return (
     <Card
       title="Categories"
-      subtitle={`Ranked by average monthly ${style.measure} over the last ${WINDOW_MONTHS} months. Select one to rename it or change its type.`}
+      subtitle={`Ranked by average monthly ${style.measure} over ${lastMonths(months)}. Select one to rename it or change its type.`}
       actions={
         <>
           <ToggleGroup value={segment} onChange={setSegment} options={SEGMENTS} ariaLabel="Category type" />
@@ -232,7 +234,7 @@ const CategoriesSection = ({
                         {notInPlan && <span className="font-semibold text-warning-dark"> · not in plan</span>}
                       </span>
                     </span>
-                    <Tooltip title={`${currency.format(value)} over the last ${WINDOW_MONTHS} months`}>
+                    <Tooltip title={`${currency.format(value)} over ${lastMonths(months)}`}>
                       <span className="order-last col-span-full block h-1.5 overflow-hidden rounded-full bg-border-subtle sm:order-none sm:col-span-1">
                         <span
                           className={`block h-full origin-left animate-grow-x rounded-full ${style.bar}`}
@@ -241,7 +243,7 @@ const CategoriesSection = ({
                       </span>
                     </Tooltip>
                     <span className="whitespace-nowrap text-right text-sm font-semibold numeric text-ink">
-                      {currency.format(value / WINDOW_MONTHS)}
+                      {currency.format(value / months)}
                       <span className="text-xs font-normal text-ink-muted">/mo</span>
                     </span>
                     <span className="text-right text-xs numeric text-ink-muted">

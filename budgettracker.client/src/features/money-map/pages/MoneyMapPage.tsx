@@ -27,7 +27,15 @@ import CashFlowChart from '../../cash-flow/components/CashFlowChart';
 import BalanceChart from '../../cash-flow/components/BalanceChart';
 import PeriodTransactions from '../../cash-flow/components/PeriodTransactions';
 import { useMoneyMap } from '../hooks/useMoneyMap';
-import { AVERAGE_MONTHS, biggestOverrun, billsSetAside, normalIncome, splitMonth } from '../utils/moneyMap';
+import {
+  AVERAGE_MONTHS,
+  averagedMonths,
+  biggestOverrun,
+  billsSetAside,
+  lastMonths,
+  normalIncome,
+  splitMonth,
+} from '../utils/moneyMap';
 import PlanVsActual from '../components/PlanVsActual';
 import MoneyFlow from '../components/MoneyFlow';
 import BillsAhead from '../components/BillsAhead';
@@ -217,7 +225,10 @@ const MoneyMapPage = () => {
 
       {analysis?.planMonth && <ThisMonth planMonth={analysis.planMonth} />}
 
-      <Section title="A normal month" detail="Your plan next to what a month really cost, on average, over the last 12 months.">
+      <Section
+        title="A normal month"
+        detail={`Your plan next to what a month really cost, on average, over ${lastMonths(map ? averagedMonths(map) : AVERAGE_MONTHS)}.`}
+      >
         {error && !map ? (
           <ErrorState title="Couldn't load your money map" onRetry={() => void refetchMap()} isRetrying={isFetchingMap} />
         ) : isPending || !map || !split ? (

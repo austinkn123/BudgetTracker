@@ -1,5 +1,6 @@
-import { addDays, format, startOfDay, subMonths } from 'date-fns';
-import type { BudgetPlan, Category, CategoryUsage } from '../../../shared/types/api';
+import { addDays, format, parseISO, startOfDay, subMonths } from 'date-fns';
+import type { BudgetPlan, Category, CategoryUsage, MoneyMap } from '../../../shared/types/api';
+import { AVERAGE_MONTHS, averagedMonths } from '../../money-map/utils/moneyMap';
 
 export type CategorySegment = 'spending' | 'income' | 'transfers';
 
@@ -30,6 +31,15 @@ export const usageSince = (now: Date, months = 12): string => {
   const day = startOfDay(start);
   return format(day.getTime() === start.getTime() ? day : addDays(day, 1), 'yyyy-MM-dd');
 };
+
+/**
+ * The window the monthly averages cover: the money map's, so each category's $/mo matches the plan table on the same
+ * page (QA M3). Until the map loads, the last 12 months.
+ */
+export const usageWindow = (map: MoneyMap | undefined, now: Date): { since: string; months: number } =>
+  map
+    ? { since: format(parseISO(map.from), 'yyyy-MM-dd'), months: averagedMonths(map) }
+    : { since: usageSince(now, AVERAGE_MONTHS), months: AVERAGE_MONTHS };
 
 export interface RankedCategory {
   category: Category;
