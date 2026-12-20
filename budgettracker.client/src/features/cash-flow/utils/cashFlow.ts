@@ -180,6 +180,15 @@ const niceStep = (raw: number) => {
  * Pad by a tenth of the swing, but never less than 5% of the balance (or $100 near zero), then snap to
  * about four round steps. Null when no period has a balance.
  */
+/**
+ * The periods from the first one with a balance on. The server leaves a period that ends before the user's history
+ * starts without one, so the chart starts where the data does instead of drawing an empty stretch.
+ */
+export const fromFirstBalance = <T extends { balance: number | null }>(periods: T[]): T[] => {
+  const first = periods.findIndex((p) => p.balance !== null);
+  return first < 0 ? [] : periods.slice(first);
+};
+
 export const balanceAxis = (balances: (number | null)[]): { domain: [number, number]; ticks: number[] } | null => {
   const known = balances.filter((b): b is number => b !== null);
   if (known.length === 0) return null;

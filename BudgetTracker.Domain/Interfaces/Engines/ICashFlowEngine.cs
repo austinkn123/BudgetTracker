@@ -21,12 +21,17 @@ public interface ICashFlowEngine
     /// Sum of signed amounts of the user's posted rows dated after To, by Plaid account id, unfiltered: what period
     /// balances undo, beyond the in-window rows, to walk back from today's balance.
     /// </param>
-    /// <param name="today">The current date; a bucket ending after it takes today's balance.</param>
+    /// <param name="history">
+    /// Where the user's history starts (buckets ending before it get no balance) and the pending activity added to
+    /// today's balance.
+    /// </param>
+    /// <param name="today">The current date; a bucket ending after it takes today's balance, pending included.</param>
     /// <returns>The report, or a failure when From is after To or the window holds more than 1,000 periods.</returns>
     Result<CashFlowReport> BuildReport(
         CashFlowQuery query,
         IReadOnlyList<Transaction> transactions,
         IReadOnlyList<PlaidAccount> accounts,
         IReadOnlyDictionary<string, decimal> postedAfterToByAccount,
+        BalanceHistory history,
         DateTime today);
 }

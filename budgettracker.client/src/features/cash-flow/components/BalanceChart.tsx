@@ -8,7 +8,7 @@ import type { CashFlowGrouping, CashFlowPeriod } from '../../../shared/types/api
 import { compactCurrency, currency } from '../../../shared/utils/format';
 import { useCountUp } from '../../../shared/hooks/useCountUp';
 import { chartPalette, semanticColors } from '../../dashboard/utils/chartTheme';
-import { balanceAxis, formatPeriod, formatTick } from '../utils/cashFlow';
+import { balanceAxis, formatPeriod, formatTick, fromFirstBalance } from '../utils/cashFlow';
 
 interface BalanceChartProps {
   periods: CashFlowPeriod[];
@@ -36,15 +36,16 @@ const BalanceTooltip = ({
   );
 };
 
-/** End-of-period balance across checking and savings, less card debt. */
+/** End-of-period balance across checking and savings, less card debt, from the month history starts. */
 const BalanceChart = ({ periods, grouping, currentBalance }: BalanceChartProps) => {
   const shown = useCountUp(currentBalance);
-  const axis = useMemo(() => balanceAxis(periods.map((p) => p.balance)), [periods]);
+  const known = useMemo(() => fromFirstBalance(periods), [periods]);
+  const axis = useMemo(() => balanceAxis(known.map((p) => p.balance)), [known]);
 
   return (
     <Card
       title="Balance"
-      subtitle="Checking and savings, less card debt"
+      subtitle="Checking and savings, less card debt, with pending"
       actions={
         <p className="numeric text-xl font-semibold tracking-[-0.02em] text-ink">
           <span aria-hidden>{currency.format(shown)}</span>
@@ -53,7 +54,7 @@ const BalanceChart = ({ periods, grouping, currentBalance }: BalanceChartProps) 
       }
     >
       <ResponsiveContainer width="100%" height={200}>
-        <AreaChart data={periods} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <AreaChart data={known} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke={withAlpha(semanticColors.ink, 0.08)} />
           <XAxis
             dataKey="start"

@@ -28,8 +28,14 @@ public class CashFlowManager(
         // Sequential awaits: both accessors share the scoped DbContext.
         var transactions = (await transactionAccessor.GetFilteredAsync(userId, filter)).ToList();
         var postedAfterTo = await transactionAccessor.GetPostedSumByPlaidAccountAfterAsync(userId, query.To);
+        var historyStart = await transactionAccessor.GetFirstOccurredAtAsync(userId);
+        var summary = await transactionAccessor.GetSummaryAsync(userId);
         var items = await itemAccessor.GetAllActiveByUserIdAsync(userId);
 
-        return engine.BuildReport(query, transactions, items.SelectMany(i => i.Accounts).ToList(), postedAfterTo, LocalToday.Resolve(clientToday, DateTime.UtcNow));
+        var history = new BalanceHistory(
+            historyStart, summary.PendingByAccount.ToDictionary(p => p.PlaidAccountId, p => p.Amount));
+        return engine.BuildReport(
+            query, transactions, items.SelectMany(i => i.Accounts).ToList(), postedAfterTo, history,
+            LocalToday.Resolve(clientToday, DateTime.UtcNow));
     }
 }

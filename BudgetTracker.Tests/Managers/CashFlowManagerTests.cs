@@ -25,11 +25,16 @@ public class CashFlowManagerTests
     private void StubEngine(CashFlowQuery query) =>
         _engine.Setup(e => e.BuildReport(
                 query, It.IsAny<IReadOnlyList<Transaction>>(), It.IsAny<IReadOnlyList<PlaidAccount>>(),
-                It.IsAny<IReadOnlyDictionary<string, decimal>>(), It.IsAny<DateTime>()))
+                It.IsAny<IReadOnlyDictionary<string, decimal>>(), It.IsAny<BalanceHistory>(), It.IsAny<DateTime>()))
             .Returns(Result<CashFlowReport>.Success(Report));
 
-    private void StubTail(DateTime after, IReadOnlyDictionary<string, decimal>? tail = null) =>
+    private void StubTail(DateTime after, IReadOnlyDictionary<string, decimal>? tail = null)
+    {
         _txnAccessor.Setup(a => a.GetPostedSumByPlaidAccountAfterAsync(UserId, after)).ReturnsAsync(tail ?? NoTail);
+        _txnAccessor.Setup(a => a.GetFirstOccurredAtAsync(UserId)).ReturnsAsync(new DateTime(2026, 6, 3));
+        _txnAccessor.Setup(a => a.GetSummaryAsync(UserId))
+            .ReturnsAsync(new TransactionSummary(4, [new PendingAccountTotal("chk", -12m)]));
+    }
 
     [Fact]
     public async Task GetReport_FetchesFromTheEarlierWindowStartThroughTo_WithTheFilters()
@@ -60,7 +65,7 @@ public class CashFlowManagerTests
         _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(UserId)).ReturnsAsync([]);
         _engine.Setup(e => e.BuildReport(
                 query, It.IsAny<IReadOnlyList<Transaction>>(), It.IsAny<IReadOnlyList<PlaidAccount>>(),
-                It.IsAny<IReadOnlyDictionary<string, decimal>>(), localToday))
+                It.IsAny<IReadOnlyDictionary<string, decimal>>(), It.IsAny<BalanceHistory>(), localToday))
             .Returns(Result<CashFlowReport>.Success(Report));
 
         var result = await BuildSut().GetReportAsync(UserId, query, clientToday: localToday);
@@ -102,6 +107,8 @@ public class CashFlowManagerTests
                 It.Is<IReadOnlyList<Transaction>>(t => t.Single().Id == 1),
                 It.Is<IReadOnlyList<PlaidAccount>>(a => a.Select(x => x.PlaidAccountId).SequenceEqual(new[] { "chk", "card", "sav" })),
                 tail,
+                It.Is<BalanceHistory>(h =>
+                    h.Start == new DateTime(2026, 6, 3) && h.PendingByAccount.Count == 1 && h.PendingByAccount["chk"] == -12m),
                 It.Is<DateTime>(today => today.TimeOfDay == TimeSpan.Zero)))
             .Returns(Result<CashFlowReport>.Success(Report));
 
@@ -119,7 +126,7 @@ public class CashFlowManagerTests
         _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(UserId)).ReturnsAsync([]);
         _engine.Setup(e => e.BuildReport(
                 query, It.IsAny<IReadOnlyList<Transaction>>(), It.IsAny<IReadOnlyList<PlaidAccount>>(),
-                It.IsAny<IReadOnlyDictionary<string, decimal>>(), It.IsAny<DateTime>()))
+                It.IsAny<IReadOnlyDictionary<string, decimal>>(), It.IsAny<BalanceHistory>(), It.IsAny<DateTime>()))
             .Returns(Result<CashFlowReport>.Failure("bad window"));
 
         var result = await BuildSut().GetReportAsync(UserId, query, clientToday: null);

@@ -25,12 +25,14 @@ public partial class CashFlowEngine : ICashFlowEngine
         IReadOnlyList<Transaction> transactions,
         IReadOnlyList<PlaidAccount> accounts,
         IReadOnlyDictionary<string, decimal> postedAfterToByAccount,
+        BalanceHistory history,
         DateTime today)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(transactions);
         ArgumentNullException.ThrowIfNull(accounts);
         ArgumentNullException.ThrowIfNull(postedAfterToByAccount);
+        ArgumentNullException.ThrowIfNull(history);
 
         var to = query.To.Date;
         if (query.From?.Date > to)
@@ -45,14 +47,21 @@ public partial class CashFlowEngine : ICashFlowEngine
         var posted = window.Where(t => !t.IsPending).ToList();
 
         var balanceAccounts = BalanceAccounts(query, accounts);
-        decimal? currentBalance = balanceAccounts?.Sum(SignedBalance);
+        // Plaid's current balance is posted activity only; pending is added on top, as the Home net worth does, so the
+        // two never show different totals for the same money. It belongs to today: earlier buckets walk back from the
+        // posted balance.
+        decimal? postedBalance = balanceAccounts?.Sum(SignedBalance);
+        var pending = balanceAccounts?.Sum(a => history.PendingByAccount.GetValueOrDefault(a.PlaidAccountId)) ?? 0m;
+        var currentBalance = postedBalance + pending;
 
         var compare = query is { CompareFrom: DateTime compareFrom, CompareTo: DateTime compareTo }
             ? Totals(InWindow(transactions, compareFrom.Date, compareTo.Date).Where(t => !t.IsPending))
             : null;
 
         return Result<CashFlowReport>.Success(new CashFlowReport(
-            from is DateTime first ? Periods(query.GroupBy, first, to, posted, transactions, postedAfterToByAccount, balanceAccounts, currentBalance, today.Date) : [],
+            from is DateTime first
+                ? Periods(query.GroupBy, first, to, posted, transactions, postedAfterToByAccount, balanceAccounts, postedBalance, pending, history.Start, today.Date)
+                : [],
             Totals(posted),
             compare,
             Totals(window.Where(t => t.IsPending)),
@@ -85,7 +94,7 @@ public partial class CashFlowEngine : ICashFlowEngine
     private static List<CashFlowPeriod> Periods(
         CashFlowGrouping groupBy, DateTime from, DateTime to, List<Transaction> posted,
         IReadOnlyList<Transaction> allRows, IReadOnlyDictionary<string, decimal> postedAfterToByAccount,
-        List<PlaidAccount>? balanceAccounts, decimal? currentBalance, DateTime today)
+        List<PlaidAccount>? balanceAccounts, decimal? postedBalance, decimal pending, DateTime? historyStart, DateTime today)
     {
         var byBucket = posted.ToLookup(t => BucketStart(t.OccurredAt.Date, groupBy));
 
@@ -108,11 +117,12 @@ public partial class CashFlowEngine : ICashFlowEngine
             var bucketEnd = NextBucket(bucket, groupBy).AddDays(-1);
             var asOf = new[] { bucketEnd, to, today }.Min();
             var totals = Totals(byBucket[bucket]);
-            periods.Add(new CashFlowPeriod(
-                bucket,
-                totals.MoneyIn,
-                totals.MoneyOut,
-                currentBalance - postedAfterTo - balanceRows.Where(t => t.OccurredAt.Date > asOf).Sum(t => t.Amount)));
+            // Before the oldest row the balance is unknown; walking back would draw the opening balance as a flat line.
+            var balance = asOf < historyStart?.Date
+                ? null
+                : postedBalance - postedAfterTo - balanceRows.Where(t => t.OccurredAt.Date > asOf).Sum(t => t.Amount)
+                  + (asOf >= today ? pending : 0m);
+            periods.Add(new CashFlowPeriod(bucket, totals.MoneyIn, totals.MoneyOut, balance));
         }
 
         return periods;

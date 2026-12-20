@@ -44,14 +44,30 @@ public record CashFlowReport(
     /// <summary>Net expense per category in the window (refunds subtracted).</summary>
     IReadOnlyList<CategorySpend> SpendByCategory,
     /// <summary>
-    /// Checking + savings minus credit-card debt, as of the last sync. Null when balances do not apply:
-    /// a category or search filter is set, or no depository/credit account has a synced balance.
+    /// Checking + savings minus credit-card debt, as of the last sync, plus those accounts' pending activity (as the Home
+    /// net worth counts it). Null when balances do not apply: a category or search filter is set, or no
+    /// depository/credit account has a synced balance.
     /// </summary>
     decimal? CurrentBalance);
 
 /// <summary>
+/// What the balance line needs beyond the window's rows.
+/// </summary>
+/// <param name="Start">The day of the user's oldest row, or null with none. Before it the balance is unknown, not flat.</param>
+/// <param name="PendingByAccount">
+/// Signed sum of every pending row by Plaid account id, unfiltered. Plaid's current balance counts posted activity only,
+/// so this is added to today's figure, as the Home net worth does.
+/// </param>
+public record BalanceHistory(DateTime? Start, IReadOnlyDictionary<string, decimal> PendingByAccount)
+{
+    /// <summary>No history start and nothing pending.</summary>
+    public static BalanceHistory None { get; } = new(null, new Dictionary<string, decimal>());
+}
+
+/// <summary>
 /// One bucket. <paramref name="Start"/> is the first day of the bucket.
-/// <paramref name="Balance"/> is the end-of-bucket balance, reconstructed backwards from <see cref="CashFlowReport.CurrentBalance"/>; null whenever that is null.
+/// <paramref name="Balance"/> is the end-of-bucket balance, reconstructed backwards from <see cref="CashFlowReport.CurrentBalance"/>; null whenever that is null,
+/// and for a bucket that ends before the user's history starts.
 /// </summary>
 public record CashFlowPeriod(DateTime Start, decimal MoneyIn, decimal MoneyOut, decimal? Balance)
 {

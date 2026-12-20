@@ -392,7 +392,10 @@ export interface CashFlowTotals {
 export interface CashFlowPeriod extends CashFlowTotals {
   /** ISO date: first day of the bucket. Weeks start on Sunday. */
   start: string;
-  /** End-of-bucket balance; null whenever `CashFlowReport.currentBalance` is null. */
+  /**
+   * End-of-bucket balance; null whenever `CashFlowReport.currentBalance` is null, and for a bucket that ends before
+   * the user's oldest transaction. Only the bucket holding today includes pending activity.
+   */
   balance: number | null;
 }
 
@@ -411,7 +414,10 @@ export interface CashFlowReport {
   /** Largest first. */
   incomeSources: IncomeSource[];
   spendByCategory: CategorySpend[];
-  /** Checking + savings − card debt. Null when a category/search filter is set or no balance is synced. */
+  /**
+   * Checking + savings − card debt, plus those accounts' pending activity (as the Home net worth counts it). Null when
+   * a category/search filter is set or no balance is synced.
+   */
   currentBalance: number | null;
 }
 

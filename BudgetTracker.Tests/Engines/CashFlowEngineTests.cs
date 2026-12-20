@@ -51,9 +51,11 @@ public class CashFlowEngineTests
             .GroupBy(t => t.PlaidAccountId!)
             .ToDictionary(g => g.Key, g => g.Sum(t => t.Amount));
 
-    private CashFlowReport Build(CashFlowQuery query, IReadOnlyList<Transaction> transactions, IReadOnlyList<PlaidAccount>? accounts = null)
+    private CashFlowReport Build(
+        CashFlowQuery query, IReadOnlyList<Transaction> transactions, IReadOnlyList<PlaidAccount>? accounts = null,
+        BalanceHistory? history = null)
     {
-        var result = _sut.BuildReport(query, transactions, accounts ?? [], PostedAfter(query.To, transactions), Today);
+        var result = _sut.BuildReport(query, transactions, accounts ?? [], PostedAfter(query.To, transactions), history ?? BalanceHistory.None, Today);
         Assert.True(result.IsSuccess, result.Error);
         return result.Value!;
     }
@@ -167,7 +169,7 @@ public class CashFlowEngineTests
     [Fact]
     public void FromAfterTo_IsRejected()
     {
-        var result = _sut.BuildReport(new CashFlowQuery(D(10, 21), D(10, 20), CashFlowGrouping.Day), [], [], new Dictionary<string, decimal>(), Today);
+        var result = _sut.BuildReport(new CashFlowQuery(D(10, 21), D(10, 20), CashFlowGrouping.Day), [], [], new Dictionary<string, decimal>(), BalanceHistory.None, Today);
 
         Assert.False(result.IsSuccess);
     }
@@ -212,7 +214,7 @@ public class CashFlowEngineTests
     }
 
     private Result<CashFlowReport> TryBuild(CashFlowQuery query, params Transaction[] rows) =>
-        _sut.BuildReport(query, rows, [], new Dictionary<string, decimal>(), Today);
+        _sut.BuildReport(query, rows, [], new Dictionary<string, decimal>(), BalanceHistory.None, Today);
 
     // ── Money in / out ──────────────────────────────────────────────────────
 
@@ -465,7 +467,7 @@ public class CashFlowEngineTests
         var query = new CashFlowQuery(D(9, 1), D(9, 30), CashFlowGrouping.Month);
         var result = _sut.BuildReport(
             query, [], [Account("chk", "depository", 1000m), Account("card", "credit", 300m)],
-            new Dictionary<string, decimal> { ["chk"] = -100m, ["card"] = -50m, ["brokerage"] = -9999m }, Today);
+            new Dictionary<string, decimal> { ["chk"] = -100m, ["card"] = -50m, ["brokerage"] = -9999m }, BalanceHistory.None, Today);
 
         // Now: 1000 - 300 = 700. Undo -100 on checking and -50 on the card: 700 + 150 = 850.
         Assert.Equal(850m, Assert.Single(result.Value!.Periods).Balance);
@@ -477,7 +479,7 @@ public class CashFlowEngineTests
         var query = new CashFlowQuery(D(9, 1), D(9, 30), CashFlowGrouping.Month, PlaidAccountId: "chk");
         var result = _sut.BuildReport(
             query, [], [Account("chk", "depository", 1000m), Account("sav", "depository", 500m)],
-            new Dictionary<string, decimal> { ["chk"] = -100m, ["sav"] = -70m }, Today);
+            new Dictionary<string, decimal> { ["chk"] = -100m, ["sav"] = -70m }, BalanceHistory.None, Today);
 
         Assert.Equal(1100m, Assert.Single(result.Value!.Periods).Balance);
     }
@@ -488,9 +490,52 @@ public class CashFlowEngineTests
         // A compare window after To makes the fetch include rows after To; the tail already covers them for balances.
         var query = new CashFlowQuery(D(9, 1), D(9, 30), CashFlowGrouping.Month, D(10, 1), D(10, 15));
         var rows = new[] { Expense(1, -100m, D(10, 5)) };
-        var result = _sut.BuildReport(query, rows, [Account("chk", "depository", 1000m)], PostedAfter(query.To, rows), Today);
+        var result = _sut.BuildReport(query, rows, [Account("chk", "depository", 1000m)], PostedAfter(query.To, rows), BalanceHistory.None, Today);
 
         Assert.Equal(1100m, Assert.Single(result.Value!.Periods).Balance);
         Assert.Equal(100m, result.Value.PreviousTotals!.MoneyOut);
+    }
+
+    [Fact]
+    public void CurrentBalance_AddsPendingOnBalanceAccounts_LikeTheHomeNetWorth()
+    {
+        // QA L2: Home showed Balance without pending next to Net worth with it.
+        var history = new BalanceHistory(null, new Dictionary<string, decimal> { ["chk"] = -50m, ["card"] = -20m, ["brokerage"] = -5m });
+
+        var report = Build(
+            new CashFlowQuery(D(10, 1), Today, CashFlowGrouping.Month), [],
+            [Account("chk", "depository", 1000m), Account("card", "credit", 300m), Account("brokerage", "investment", 9999m)],
+            history);
+
+        // (1000 - 50) - (300 + 20): the card charge adds to what is owed; the brokerage is not a balance account.
+        Assert.Equal(630m, report.CurrentBalance);
+    }
+
+    [Fact]
+    public void PeriodBalance_TodaysBucketCarriesPending_EarlierBucketsDoNot()
+    {
+        var history = new BalanceHistory(null, new Dictionary<string, decimal> { ["chk"] = -50m });
+
+        var report = Build(
+            new CashFlowQuery(D(9, 1), Today, CashFlowGrouping.Month),
+            [Expense(1, -100m, D(10, 5))],
+            [Account("chk", "depository", 1000m)],
+            history);
+
+        Assert.Equal([1100m, 950m], report.Periods.Select(p => p.Balance));
+        Assert.Equal(950m, report.CurrentBalance);
+    }
+
+    [Fact]
+    public void PeriodBalance_IsNullForBucketsEndingBeforeHistoryStarts()
+    {
+        // QA L2: with history from Sep 10, Jun-Aug drew a flat line at the opening balance, which reads as real data.
+        var report = Build(
+            new CashFlowQuery(D(6, 1), Today, CashFlowGrouping.Month),
+            [Expense(1, -100m, D(9, 10)), Expense(2, -40m, D(10, 2))],
+            [Account("chk", "depository", 1000m)],
+            new BalanceHistory(D(9, 10), new Dictionary<string, decimal>()));
+
+        Assert.Equal([null, null, null, 1040m, 1000m], report.Periods.Select(p => p.Balance));
     }
 }

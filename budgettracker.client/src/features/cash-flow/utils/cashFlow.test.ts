@@ -12,7 +12,7 @@ import {
   type DateSpan,
   type DateWindow,
 } from './cashFlow';
-import { balanceAxis } from './cashFlow';
+import { balanceAxis, fromFirstBalance } from './cashFlow';
 
 const d = (iso: string) => new Date(`${iso}T00:00:00`);
 const keys = (span: DateSpan | DateWindow | null) =>
@@ -226,5 +226,25 @@ describe('balanceAxis', () => {
 
   it('pads below a negative balance', () => {
     expect(balanceAxis([-2_000, -1_000])).toEqual({ domain: [-2_500, -500], ticks: [-2_500, -2_000, -1_500, -1_000, -500] });
+  });
+});
+
+describe('fromFirstBalance (QA L2)', () => {
+  const period = (start: string, balance: number | null) => ({ start, moneyIn: 0, moneyOut: 0, net: 0, balance });
+
+  it('drops the months before history starts, which have no balance', () => {
+    const periods = [period('2026-07-01', null), period('2026-08-01', null), period('2026-09-01', 900), period('2026-10-01', 1000)];
+
+    expect(fromFirstBalance(periods).map((p) => p.start)).toEqual(['2026-09-01', '2026-10-01']);
+  });
+
+  it('keeps every period when the first has a balance', () => {
+    const periods = [period('2026-09-01', 900), period('2026-10-01', 1000)];
+
+    expect(fromFirstBalance(periods)).toEqual(periods);
+  });
+
+  it('is empty when no period has a balance', () => {
+    expect(fromFirstBalance([period('2026-09-01', null)])).toEqual([]);
   });
 });
