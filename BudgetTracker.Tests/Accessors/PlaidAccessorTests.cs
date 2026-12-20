@@ -254,4 +254,22 @@ public class PlaidAccessorTests
         var account = Assert.Single(result.Accounts!);
         Assert.Equal(("chk", 50.5m), (account.AccountId, account.CurrentBalance));
     }
+
+    [Fact]
+    public async Task SyncTransactions_ReadsWhichPendingTransactionAPostedOneSettles()
+    {
+        const string syncJson = """
+            {"added":[
+               {"transaction_id":"post-1","account_id":"chk","amount":48.4,"date":"2026-04-08","name":"TACO PLACE",
+                "pending":false,"pending_transaction_id":"pend-1"},
+               {"transaction_id":"pend-2","account_id":"chk","amount":12,"date":"2026-04-08","name":"H-E-B",
+                "pending":true,"pending_transaction_id":null}],
+             "modified":[],"removed":[{"transaction_id":"pend-1"}],"next_cursor":"c1","has_more":false,"request_id":"r1"}
+            """;
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        var result = await BuildAccessor(new CountingHandler(json: syncJson), cache).SyncTransactionsAsync("access-token-xyz", cursor: null);
+
+        Assert.Equal(["pend-1", null], result.Added.Select(t => t.PendingTransactionId));
+    }
 }

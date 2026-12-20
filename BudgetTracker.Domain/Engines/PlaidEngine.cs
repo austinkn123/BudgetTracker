@@ -32,7 +32,8 @@ public class PlaidEngine : IPlaidEngine
     };
 
     /// <inheritdoc />
-    public Transaction MapToBudgetTrackerTransaction(PlaidTransactionDto dto, int accountId, int? categoryId = null, string? categoryType = null)
+    public Transaction MapToBudgetTrackerTransaction(
+        PlaidTransactionDto dto, int accountId, int? categoryId = null, string? categoryType = null, string? notes = null)
     {
         // Plaid convention: positive = money out, negative = money in.
         // BudgetTracker convention (BUD-18): negative = outflow, positive = inflow. The sign no longer decides the
@@ -52,10 +53,16 @@ public class PlaidEngine : IPlaidEngine
             PlaidAccountId = dto.AccountId,
             PlaidCategoryPrimary = dto.PersonalFinanceCategoryPrimary,
             CategoryId = categoryId,
+            Notes = notes,
             IsImported = true,
             IsPending = dto.Pending
         };
     }
+
+    /// <inheritdoc />
+    public Transaction? PriorRow(PlaidTransactionDto dto, IReadOnlyDictionary<string, Transaction> existingByPlaidId) =>
+        existingByPlaidId.GetValueOrDefault(dto.TransactionId)
+        ?? (dto.PendingTransactionId is string pendingId ? existingByPlaidId.GetValueOrDefault(pendingId) : null);
 
     private static bool IsSavingsOrInvesting(string? plaidCategoryDetailed) =>
         plaidCategoryDetailed is not null && SavingsOrInvestingDetailed.Contains(plaidCategoryDetailed);

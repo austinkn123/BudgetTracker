@@ -758,10 +758,12 @@ public class PlaidManager(
             userCategories = await CreateCategoriesAsync(userId, starters);
 
         // A category the user picked sticks across syncs (the accessor never overwrites it), so a re-delivered row is
-        // classified against that category rather than Plaid's suggestion.
-        var existingByPlaidId = changes.Count == 0
-            ? []
-            : (await transactionAccessor.GetByPlaidTransactionIdsAsync(userId, changes.Select(t => t.TransactionId)))
+        // classified against that category rather than Plaid's suggestion. A posted row that settles a pending one is
+        // new to us, so the pending row it replaces is read too, for its category and note (QA M5).
+        IReadOnlyDictionary<string, Transaction> existingByPlaidId = changes.Count == 0
+            ? new Dictionary<string, Transaction>()
+            : (await transactionAccessor.GetByPlaidTransactionIdsAsync(
+                    userId, changes.Select(t => t.TransactionId).Concat(changes.Select(t => t.PendingTransactionId).OfType<string>())))
                 .ToDictionary(t => t.PlaidTransactionId!);
 
         // A row still uncategorized follows how the user last filed its payee, ahead of Plaid's suggestion. Only this
@@ -791,11 +793,12 @@ public class PlaidManager(
             if (resolvedAccountId is null)
                 continue; // Defensive — exchange flow ensures one exists; skip orphans rather than crash.
 
-            var categoryId = existingByPlaidId.GetValueOrDefault(plaidTxn.TransactionId)?.CategoryId
+            var prior = engine.PriorRow(plaidTxn, existingByPlaidId);
+            var categoryId = prior?.CategoryId
                              ?? ruleEngine.FindMatch(engine.ResolvePayee(plaidTxn), rules)?.CategoryId
                              ?? engine.ResolveCategoryId(plaidTxn, userCategories, categoryByPayee);
             var categoryType = userCategories.FirstOrDefault(c => c.Id == categoryId)?.CategoryType;
-            mapped.Add(engine.MapToBudgetTrackerTransaction(plaidTxn, resolvedAccountId.Value, categoryId, categoryType));
+            mapped.Add(engine.MapToBudgetTrackerTransaction(plaidTxn, resolvedAccountId.Value, categoryId, categoryType, prior?.Notes));
         }
 
         var (inserted, updated) = await transactionAccessor.UpsertImportedAsync(userId, mapped);

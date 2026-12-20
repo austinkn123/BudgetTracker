@@ -34,7 +34,12 @@ public record PlaidTransactionDto(
     bool Pending,
     string? PersonalFinanceCategoryPrimary,
     /// <summary>Plaid's <c>personal_finance_category.detailed</c>, e.g. <c>TRANSFER_OUT_SAVINGS</c>; null when absent.</summary>
-    string? PersonalFinanceCategoryDetailed = null);
+    string? PersonalFinanceCategoryDetailed = null,
+    /// <summary>
+    /// On a posted transaction, the id of the pending one it settles (Plaid removes that one and adds this one under a
+    /// new id); null otherwise.
+    /// </summary>
+    string? PendingTransactionId = null);
 
 /// <summary>Aggregated payload from a full /transactions/sync paginated walk.</summary>
 public record PlaidSyncResult(

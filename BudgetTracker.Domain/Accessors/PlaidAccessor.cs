@@ -373,6 +373,10 @@ public class PlaidAccessor : IPlaidAccessor
             : null;
         var name = element.GetProperty("name").GetString() ?? string.Empty;
         var pending = element.TryGetProperty("pending", out var pendingProp) && pendingProp.GetBoolean();
+        var pendingTransactionId = element.TryGetProperty("pending_transaction_id", out var pendingIdProp) &&
+                                   pendingIdProp.ValueKind == JsonValueKind.String
+            ? pendingIdProp.GetString()
+            : null;
 
         string? pfcPrimary = null;
         string? pfcDetailed = null;
@@ -384,6 +388,7 @@ public class PlaidAccessor : IPlaidAccessor
                 pfcDetailed = detailedProp.GetString();
         }
 
-        return new PlaidTransactionDto(transactionId, accountId, amount, date, merchantName, name, pending, pfcPrimary, pfcDetailed);
+        return new PlaidTransactionDto(
+            transactionId, accountId, amount, date, merchantName, name, pending, pfcPrimary, pfcDetailed, pendingTransactionId);
     }
 }

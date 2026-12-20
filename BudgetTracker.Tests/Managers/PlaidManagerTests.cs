@@ -570,6 +570,71 @@ public class PlaidManagerTests
     }
 
     [Fact]
+    public async Task Sync_Should_KeepTheNoteAndCategory_When_APendingTransactionPosts()
+    {
+        // QA M5: Plaid removes the pending row and adds the posted one under a new id, naming the pending one in
+        // pending_transaction_id. The note was lost, and the category too when the posted payee differed.
+        const int userId = 5;
+        var plaidItem = new PlaidItem
+        {
+            Id = 11,
+            UserId = userId,
+            PlaidItemId = "plaid-item-1",
+            SyncCursor = "prev-cursor",
+            Accounts = [new PlaidAccount { Id = 1, PlaidAccountId = "plaid-acct-1", Name = "Plaid Checking", Mask = "0000" }]
+        };
+        _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(userId)).ReturnsAsync([plaidItem]);
+        _itemAccessor.Setup(a => a.GetAccessTokenByPlaidItemIdAsync("plaid-item-1")).ReturnsAsync(AccessTokenLookup.Found("access-token-xyz"));
+        _accountAccessor.Setup(a => a.GetByUserIdAsync(userId)).ReturnsAsync(new List<Account>
+        {
+            new() { Id = 77, UserId = userId, Name = "Chase - Plaid Checking (••0000)", AccountType = "depository" }
+        });
+        _categoryAccessor.Setup(a => a.GetByUserIdAsync(userId)).ReturnsAsync(new List<Category>
+        {
+            new() { Id = 8, UserId = userId, Name = "Groceries", CategoryType = "Expense", PlaidCategoryPrimary = "FOOD_AND_DRINK" },
+            new() { Id = 9, UserId = userId, Name = "Eating out", CategoryType = "Expense" }
+        });
+
+        var pendingRow = new Transaction
+        {
+            Id = 40, AccountId = 77, PlaidTransactionId = "pend-1", IsPending = true, Amount = -42m, TransactionType = "Expense",
+            Payee = "SQ *TACO PLACE", CategoryId = 9, Notes = "Dinner with Sam, he owes me half"
+        };
+        _txnAccessor
+            .Setup(a => a.GetByPlaidTransactionIdsAsync(userId, It.Is<IEnumerable<string>>(ids => ids.Contains("pend-1"))))
+            .ReturnsAsync([pendingRow]);
+
+        var posted = new PlaidTransactionDto(
+            TransactionId: "post-1",
+            AccountId: "plaid-acct-1",
+            Amount: 48.40m,                       // the tip landed
+            Date: new DateTime(2026, 4, 8),
+            MerchantName: "Taco Place",
+            Name: "TACO PLACE AUSTIN",
+            Pending: false,
+            PersonalFinanceCategoryPrimary: "FOOD_AND_DRINK",
+            PendingTransactionId: "pend-1");
+        _plaidAccessor.Setup(a => a.SyncTransactionsAsync("access-token-xyz", "prev-cursor", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaidSyncResult(Added: [posted], Modified: [], RemovedTransactionIds: ["pend-1"], NextCursor: "next-cursor"));
+
+        List<Transaction>? upserted = null;
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(userId, It.IsAny<IEnumerable<Transaction>>()))
+            .Callback<int, IEnumerable<Transaction>>((_, t) => upserted = t.ToList())
+            .ReturnsAsync((1, 0));
+        _txnAccessor.Setup(a => a.DeleteByPlaidTransactionIdsAsync(userId, It.Is<IEnumerable<string>>(ids => ids.Contains("pend-1"))))
+            .ReturnsAsync(1);
+        _itemAccessor.Setup(a => a.UpdateSyncStateAsync(11, "next-cursor", It.IsAny<DateTime>())).Returns(Task.CompletedTask);
+
+        var result = await BuildSut().SyncAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        var row = Assert.Single(upserted!);
+        Assert.Equal(("post-1", false), (row.PlaidTransactionId, row.IsPending));
+        Assert.Equal("Dinner with Sam, he owes me half", row.Notes);
+        Assert.Equal(9, row.CategoryId);       // not Groceries, which Plaid's FOOD_AND_DRINK maps to
+    }
+
+    [Fact]
     public async Task Sync_UnmappedPlaidCategory_LeavesTransactionUncategorized()
     {
         const int userId = 5;

@@ -29,6 +29,46 @@ public class PlaidEngineTests
         Pending: false,
         PersonalFinanceCategoryPrimary: "INCOME");
 
+    // ── A pending row settling (QA M5) ──────────────────────────────────────
+
+    private static Transaction Imported(string plaidId, string? notes = null, int? categoryId = null) =>
+        new() { PlaidTransactionId = plaidId, Notes = notes, CategoryId = categoryId };
+
+    [Fact]
+    public void PriorRow_Should_BeTheRowsOwnEarlierCopy_When_ItWasImportedBefore()
+    {
+        var dto = BuildPlaidDebit() with { PendingTransactionId = "pend-1" };
+        var own = Imported("plaid-txn-1");
+        var existing = new Dictionary<string, Transaction> { ["plaid-txn-1"] = own, ["pend-1"] = Imported("pend-1") };
+
+        Assert.Same(own, _sut.PriorRow(dto, existing));
+    }
+
+    [Fact]
+    public void PriorRow_Should_BeThePendingRowItSettles_When_ThePostedRowIsNew()
+    {
+        var dto = BuildPlaidDebit() with { PendingTransactionId = "pend-1" };
+        var pending = Imported("pend-1", "split with Sam", 9);
+
+        Assert.Same(pending, _sut.PriorRow(dto, new Dictionary<string, Transaction> { ["pend-1"] = pending }));
+    }
+
+    [Fact]
+    public void PriorRow_Should_BeNull_When_NeitherIsKnown()
+    {
+        var dto = BuildPlaidDebit() with { PendingTransactionId = "pend-1" };
+
+        Assert.Null(_sut.PriorRow(dto, new Dictionary<string, Transaction>()));
+        Assert.Null(_sut.PriorRow(BuildPlaidDebit(), new Dictionary<string, Transaction> { ["pend-1"] = Imported("pend-1") }));
+    }
+
+    [Fact]
+    public void Map_Should_CarryTheNoteItIsGiven()
+    {
+        Assert.Equal("split with Sam", _sut.MapToBudgetTrackerTransaction(BuildPlaidDebit(), 7, notes: "split with Sam").Notes);
+        Assert.Null(_sut.MapToBudgetTrackerTransaction(BuildPlaidDebit(), 7).Notes);
+    }
+
     // ── Sign inversion: Plaid positive (debit/outflow) → BudgetTracker negative Expense ─
 
     [Fact]

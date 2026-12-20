@@ -19,7 +19,20 @@ public interface IPlaidEngine
     /// <param name="accountId">BudgetTracker account id the imported transaction is attached to.</param>
     /// <param name="categoryId">Category resolved from Plaid's suggestion, or null to leave it uncategorized.</param>
     /// <param name="categoryType">That category's <see cref="Category.CategoryType"/>; drives <see cref="ClassifyTransactionType"/>.</param>
-    Transaction MapToBudgetTrackerTransaction(PlaidTransactionDto dto, int accountId, int? categoryId = null, string? categoryType = null);
+    /// <param name="notes">The user's note to keep, from the <see cref="PriorRow"/> it replaces; null for none.</param>
+    Transaction MapToBudgetTrackerTransaction(
+        PlaidTransactionDto dto, int accountId, int? categoryId = null, string? categoryType = null, string? notes = null);
+
+    /// <summary>
+    /// The imported row whose user edits (category, note) <paramref name="dto"/> keeps: its own earlier copy, else the
+    /// pending row it settles. Plaid removes a pending row when it posts and adds the posted one under a new id, so
+    /// without this a note on a pending purchase is lost, and its category too when the posted payee differs.
+    /// </summary>
+    /// <param name="dto">A row Plaid added or modified.</param>
+    /// <param name="existingByPlaidId">
+    /// Already-imported rows by Plaid id, covering the batch's ids and its <see cref="PlaidTransactionDto.PendingTransactionId"/>s.
+    /// </param>
+    Transaction? PriorRow(PlaidTransactionDto dto, IReadOnlyDictionary<string, Transaction> existingByPlaidId);
 
     /// <summary>
     /// Decide a row's TransactionType. A category typed Income or Expense is the user's override and wins; otherwise only
