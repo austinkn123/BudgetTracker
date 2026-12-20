@@ -28,6 +28,10 @@ const WebullSection = () => {
   const verify = useVerifyWebull();
   useApprovalPolling(view);
 
+  // Every account but the key's owner is NotSetUp and has no way to connect, so a production build shows the card
+  // only once Webull is known to be set up, as the nav does with Investments. A dev build keeps it for the setup steps.
+  if (!import.meta.env.DEV && (isPending || view?.state === 'NotSetUp')) return null;
+
   const badge = view && STATE_BADGE[view.state];
 
   return (
@@ -75,17 +79,12 @@ const WebullSection = () => {
           isRetrying={isFetching}
         />
       ) : view?.state === 'NotSetUp' ? (
-        // Every account but the key's owner sees NotSetUp, and the config-file steps are only for
-        // whoever runs the server, so only a dev build shows them.
-        import.meta.env.DEV ? (
-          <p>
-            <Code>Webull:AppKey</Code> and <Code>Webull:AppSecret</Code> go in{' '}
-            <Code>BudgetTracker.Server/appsettings.Local.json</Code>. This page never asks for
-            them, so they never pass through the browser.
-          </p>
-        ) : (
-          <p>Webull isn't connected for this account, so your investments don't show here.</p>
-        )
+        // Only a dev build gets here: the config-file steps are for whoever runs the server.
+        <p>
+          <Code>Webull:AppKey</Code> and <Code>Webull:AppSecret</Code> go in{' '}
+          <Code>BudgetTracker.Server/appsettings.Local.json</Code>. This page never asks for
+          them, so they never pass through the browser.
+        </p>
       ) : view?.state === 'WaitingForApproval' ? (
         <p>
           Approve this in the Webull app with the SMS code.

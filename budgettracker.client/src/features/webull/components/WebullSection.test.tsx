@@ -78,16 +78,36 @@ describe('WebullSection', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('keeps the config-file steps out of a production build, where other accounts see Not set up', async () => {
-    vi.stubEnv('DEV', false);
-    try {
-      await renderWith(webullView({ state: 'NotSetUp', balances: [], asOf: null, canVerify: false }));
-
-      expect(document.body).toHaveTextContent("Webull isn't connected for this account");
-      expect(document.body).not.toHaveTextContent('appsettings.Local.json');
-    } finally {
+  describe('in a production build', () => {
+    beforeEach(() => {
+      vi.stubEnv('DEV', false);
+    });
+    afterEach(() => {
       vi.unstubAllEnvs();
-    }
+    });
+
+    it('shows no card to an account without Webull, which has no way to connect it', async () => {
+      // Every account but the key's owner is NotSetUp, as the nav's Investments link already assumes.
+      getMock.mockResolvedValue(webullView({ state: 'NotSetUp', balances: [], asOf: null, canVerify: false }));
+      const { container } = renderSection();
+
+      await vi.waitFor(() => expect(getMock).toHaveBeenCalled());
+      await act(async () => {});
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('shows nothing while checking, so the card never flashes for those accounts', () => {
+      getMock.mockReturnValue(new Promise(() => {}));
+      const { container } = renderSection();
+
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('shows the card once Webull is set up', async () => {
+      await renderWith(webullView({ state: 'Connected' }));
+
+      expect(screen.getByText('Webull')).toBeInTheDocument();
+    });
   });
 
   it('shows "Verify in Webull app" only when the server says it can verify', async () => {
