@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BudgetTracker.Domain.Models;
 
 public class Category
@@ -13,7 +15,11 @@ public class Category
     /// </summary>
     public string? PlaidCategoryPrimary { get; set; }
 
+    // Navigations stay out of JSON: EF fills them from whatever the DbContext tracks (see JsonNavigationTests).
+    [JsonIgnore]
     public User User { get; set; } = null!;
+    [JsonIgnore]
     public ICollection<Transaction> Transactions { get; set; } = [];
+    [JsonIgnore]
     public ICollection<BudgetPlanEntry> BudgetPlanEntries { get; set; } = [];
 }

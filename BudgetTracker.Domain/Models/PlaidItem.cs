@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BudgetTracker.Domain.Models;
 
 /// <summary>
@@ -33,6 +35,9 @@ public class PlaidItem
     public bool NeedsReconnect { get; set; }
     public DateTime CreatedAt { get; set; }
 
+    // Navigations stay out of JSON: EF fills them from whatever the DbContext tracks (see JsonNavigationTests).
+    [JsonIgnore]
     public User User { get; set; } = null!;
+    [JsonIgnore]
     public ICollection<PlaidAccount> Accounts { get; set; } = [];
 }

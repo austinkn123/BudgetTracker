@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BudgetTracker.Domain.Models;
 
 /// <summary>
@@ -20,5 +22,7 @@ public class PlaidAccount
     /// <summary>Plaid's cached <c>balances.current</c> as of the last sync; null until synced or when Plaid sends none.</summary>
     public decimal? CurrentBalance { get; set; }
 
+    // Navigations stay out of JSON: EF fills them from whatever the DbContext tracks (see JsonNavigationTests).
+    [JsonIgnore]
     public PlaidItem Item { get; set; } = null!;
 }

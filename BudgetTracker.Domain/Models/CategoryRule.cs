@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BudgetTracker.Domain.Models;
 
 /// <summary>
@@ -18,7 +20,10 @@ public class CategoryRule
     public int CategoryId { get; set; }
     public DateTime CreatedAt { get; set; }
 
+    // Navigations stay out of JSON: EF fills them from whatever the DbContext tracks (see JsonNavigationTests).
+    [JsonIgnore]
     public User User { get; set; } = null!;
+    [JsonIgnore]
     public Category Category { get; set; } = null!;
 }
 

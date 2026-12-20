@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BudgetTracker.Domain.Webull;
 
 namespace BudgetTracker.Domain.Models;
@@ -18,8 +19,12 @@ public class WebullConnection
     public DateTime? TokenCreatedAt { get; set; }
     public DateTime? LastFetchedAt { get; set; }
     public WebullErrorKind? LastError { get; set; }
+
+    // Navigations stay out of JSON: EF fills them from whatever the DbContext tracks (see JsonNavigationTests).
+    [JsonIgnore]
     public ICollection<WebullAccount> Accounts { get; set; } = [];
 
     /// <summary>Daily value history. Never Include this; rows are only ever added through it, so a new connection's id flows in.</summary>
+    [JsonIgnore]
     public ICollection<WebullDailyValue> DailyValues { get; set; } = [];
 }

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BudgetTracker.Domain.Models;
 
 /// <summary>A comment or critique a signed-in user sent about the site, read by the owner on the admin page.</summary>
@@ -14,6 +16,8 @@ public class Feedback
 
     public DateTime CreatedAt { get; set; }
 
+    // Navigations stay out of JSON: EF fills them from whatever the DbContext tracks (see JsonNavigationTests).
+    [JsonIgnore]
     public User User { get; set; } = null!;
 }
 

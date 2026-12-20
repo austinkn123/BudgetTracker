@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BudgetTracker.Domain.Models;
 
 public class Transaction
@@ -31,7 +33,11 @@ public class Transaction
     /// <summary>True while Plaid still reports the transaction as pending. Settles to false on the next sync after posting.</summary>
     public bool IsPending { get; set; }
 
+    // Navigations stay out of JSON: EF fills them from whatever the DbContext tracks (see JsonNavigationTests).
+    [JsonIgnore]
     public Account Account { get; set; } = null!;
+    [JsonIgnore]
     public Category? Category { get; set; }
+    [JsonIgnore]
     public Account? TransferAccount { get; set; }
 }
