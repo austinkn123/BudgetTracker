@@ -91,8 +91,21 @@ public class BudgetPlanManager(IBudgetPlanEngine engine, IBudgetPlanAccessor acc
 
     public async Task<Result<bool>> DeleteAsync(int id, int userId)
     {
-        var deleted = await accessor.DeleteAsync(id, userId);
+        var plans = await accessor.GetByUserIdAsync(userId);
+        var activateId = engine.SelectPlanToActivateOnDelete(plans, id);
+
+        var deleted = await accessor.DeleteAsync(id, userId, activateId);
         if (!deleted)
+            return Result<bool>.Failure("Budget plan not found");
+
+        await dataVersion.BumpAsync(userId);
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<bool>> ActivateAsync(int id, int userId)
+    {
+        var activated = await accessor.ActivateAsync(id, userId);
+        if (!activated)
             return Result<bool>.Failure("Budget plan not found");
 
         await dataVersion.BumpAsync(userId);

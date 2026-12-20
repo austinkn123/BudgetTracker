@@ -108,4 +108,25 @@ public class BudgetPlanEngine : IBudgetPlanEngine
             .OrderByDescending(p => p.PlanMonth)
             .FirstOrDefault();
     }
+
+    /// <inheritdoc />
+    public int? SelectPlanToActivateOnDelete(IEnumerable<BudgetPlan> plans, int deletingId)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+
+        var list = plans as IReadOnlyCollection<BudgetPlan> ?? plans.ToList();
+        var deleting = list.FirstOrDefault(p => p.Id == deletingId);
+        if (deleting is not { IsActive: true })
+            return null;
+
+        var others = list.Where(p => p.Id != deletingId).ToList();
+        if (others.Any(p => p.IsActive))
+            return null;
+
+        return others
+            .OrderByDescending(p => p.PlanMonth)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(p => (int?)p.Id)
+            .FirstOrDefault();
+    }
 }

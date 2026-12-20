@@ -75,4 +75,25 @@ public class BudgetPlanEndpointTests
         Assert.Equal(StatusCodes.Status400BadRequest, EndpointAssert.StatusOf(result));
         Assert.Equal("ID mismatch", EndpointAssert.ErrorOf(result));
     }
+
+    [Fact]
+    public async Task Activate_Success_Returns204()
+    {
+        _manager.Setup(m => m.ActivateAsync(7, 5)).ReturnsAsync(Result<bool>.Success(true));
+
+        var result = await BudgetPlanEndpoints.ActivateAsync(7, _manager.Object, _currentUser.Object);
+
+        Assert.Equal(StatusCodes.Status204NoContent, EndpointAssert.StatusOf(result));
+    }
+
+    [Fact]
+    public async Task Activate_MissingPlan_Returns404WithErrorBody()
+    {
+        _manager.Setup(m => m.ActivateAsync(7, 5)).ReturnsAsync(Result<bool>.Failure("Budget plan not found"));
+
+        var result = await BudgetPlanEndpoints.ActivateAsync(7, _manager.Object, _currentUser.Object);
+
+        Assert.Equal(StatusCodes.Status404NotFound, EndpointAssert.StatusOf(result));
+        Assert.Equal("Budget plan not found", EndpointAssert.ErrorOf(result));
+    }
 }

@@ -22,7 +22,13 @@ export const budgetPlanService = {
     return response.data;
   },
 
+  /** Deletes the plan. When it was the only active plan, the server activates the newest other plan in the same write. */
   delete: async (id: number): Promise<void> => {
     await api.delete(`/budget-plans/${id}`);
+  },
+
+  /** Makes the plan the only active plan, in one server write: a failure leaves the active plan as it was. */
+  activate: async (id: number): Promise<void> => {
+    await api.post(`/budget-plans/${id}/activate`);
   },
 };

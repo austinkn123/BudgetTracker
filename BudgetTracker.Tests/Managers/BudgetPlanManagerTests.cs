@@ -210,7 +210,8 @@ public class BudgetPlanManagerTests
     [Fact]
     public async Task Delete_Deleted_BumpsTheDataVersionAfterTheWrite()
     {
-        _accessor.Setup(a => a.DeleteAsync(7, UserId)).Callback(() => _calls.Add("write")).ReturnsAsync(true);
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId)).ReturnsAsync([BuildPlan(id: 7)]);
+        _accessor.Setup(a => a.DeleteAsync(7, UserId, null)).Callback(() => _calls.Add("write")).ReturnsAsync(true);
 
         var result = await BuildSut().DeleteAsync(7, UserId);
 
@@ -219,12 +220,54 @@ public class BudgetPlanManagerTests
     }
 
     [Fact]
+    public async Task Delete_TheOnlyActivePlan_ActivatesTheNewestOtherPlanInTheSameWrite()
+    {
+        var deleting = BuildPlan(id: 7);
+        deleting.IsActive = true;
+        var older = BuildPlan(id: 8, name: "Older");
+        older.PlanMonth = new DateTime(2026, 1, 1);
+        var newer = BuildPlan(id: 9, name: "Newer");
+        newer.PlanMonth = new DateTime(2026, 2, 1);
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId)).ReturnsAsync([deleting, older, newer]);
+        _accessor.Setup(a => a.DeleteAsync(7, UserId, 9)).ReturnsAsync(true);
+
+        var result = await BuildSut().DeleteAsync(7, UserId);
+
+        Assert.True(result.IsSuccess);
+        _accessor.Verify(a => a.DeleteAsync(7, UserId, 9), Times.Once);
+    }
+
+    [Fact]
     public async Task Delete_NotFound_DoesNotBump()
     {
-        _accessor.Setup(a => a.DeleteAsync(99, UserId)).ReturnsAsync(false);
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId)).ReturnsAsync([]);
+        _accessor.Setup(a => a.DeleteAsync(99, UserId, null)).ReturnsAsync(false);
 
-        await BuildSut().DeleteAsync(99, UserId);
+        var result = await BuildSut().DeleteAsync(99, UserId);
 
+        Assert.Equal("Budget plan not found", result.Error);
+        VerifyNeverBumped();
+    }
+
+    [Fact]
+    public async Task Activate_Activated_BumpsTheDataVersionAfterTheWrite()
+    {
+        _accessor.Setup(a => a.ActivateAsync(7, UserId)).Callback(() => _calls.Add("write")).ReturnsAsync(true);
+
+        var result = await BuildSut().ActivateAsync(7, UserId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["write", $"bump:{UserId}"], _calls);
+    }
+
+    [Fact]
+    public async Task Activate_NotFound_ReturnsNotFoundAndDoesNotBump()
+    {
+        _accessor.Setup(a => a.ActivateAsync(99, UserId)).ReturnsAsync(false);
+
+        var result = await BuildSut().ActivateAsync(99, UserId);
+
+        Assert.Equal("Budget plan not found", result.Error);
         VerifyNeverBumped();
     }
 }

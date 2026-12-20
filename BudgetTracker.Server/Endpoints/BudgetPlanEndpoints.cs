@@ -63,7 +63,24 @@ public static class BudgetPlanEndpoints
             return result.IsSuccess ? Results.NoContent() : Results.NotFound(result.Error);
         });
 
+        budgetPlanGroup.MapPost("/{id}/activate", ActivateAsync);
+
         return budgetPlanGroup;
+    }
+
+    /// <summary>
+    /// <c>POST /api/budget-plans/{id}/activate</c> — makes the plan the current user's only active plan in one write,
+    /// so a failure never leaves them with no active plan. 204 on success; 404 with <c>{ error }</c> when the plan
+    /// does not exist for the user.
+    /// </summary>
+    /// <param name="id">The plan to activate.</param>
+    /// <param name="manager">Budget plan workflow.</param>
+    /// <param name="currentUser">The authenticated user.</param>
+    /// <returns>The HTTP result.</returns>
+    public static async Task<IResult> ActivateAsync(int id, IBudgetPlanManager manager, ICurrentUserProvider currentUser)
+    {
+        var result = await manager.ActivateAsync(id, currentUser.UserId);
+        return result.IsSuccess ? Results.NoContent() : Results.NotFound(new { error = result.Error });
     }
 
     /// <summary>

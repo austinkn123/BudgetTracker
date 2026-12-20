@@ -28,5 +28,23 @@ public interface IBudgetPlanAccessor
     /// <returns>False when the plan or one of its entries does not exist for the user.</returns>
     /// <exception cref="UniqueNameViolationException">The user already has a plan with this name for the month, ignoring case.</exception>
     Task<bool> UpdateAsync(BudgetPlan budgetPlan, int userId);
-    Task<bool> DeleteAsync(int id, int userId);
+
+    /// <summary>
+    /// Makes <paramref name="id"/> the user's only active plan, in one save, so a failure leaves the active plan as it
+    /// was.
+    /// </summary>
+    /// <param name="id">The plan to activate.</param>
+    /// <param name="userId">The owning user.</param>
+    /// <returns>False when the plan does not exist for the user; nothing is changed then.</returns>
+    Task<bool> ActivateAsync(int id, int userId);
+
+    /// <summary>
+    /// Deletes the plan and, in the same save, activates <paramref name="activateId"/>, so deleting the active plan
+    /// never leaves the user with none.
+    /// </summary>
+    /// <param name="id">The plan to delete.</param>
+    /// <param name="userId">The owning user.</param>
+    /// <param name="activateId">Another of the user's plans to activate, or null. A plan of another user is ignored.</param>
+    /// <returns>False when the plan does not exist for the user.</returns>
+    Task<bool> DeleteAsync(int id, int userId, int? activateId);
 }

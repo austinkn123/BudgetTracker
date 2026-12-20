@@ -8,22 +8,49 @@ using Npgsql;
 namespace BudgetTracker.Tests.Accessors;
 
 /// <summary>
-/// Unique-index violations raised by Postgres when two requests race past the manager's name pre-check.
+/// Unique-index violations raised by Postgres when two requests race past the manager's name pre-check, and the
+/// active-plan writes (activate, delete-and-activate), which must change every flag in one save.
 /// </summary>
 public class BudgetPlanAccessorTests : IDisposable
 {
     private const int UserId = 5;
     private const string NameIndex = "UQ_BudgetPlans_User_Month_Name";
     private readonly FailingSaveInterceptor _interceptor = new();
+    private readonly string _databaseName = Guid.NewGuid().ToString();
     private readonly BudgetTrackerDbContext _context;
 
     public BudgetPlanAccessorTests()
     {
         var options = new DbContextOptionsBuilder<BudgetTrackerDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInMemoryDatabase(_databaseName)
             .AddInterceptors(_interceptor)
             .Options;
         _context = new BudgetTrackerDbContext(options);
+    }
+
+    /// <summary>A second context on the same store, so a test reads what was saved rather than what is tracked.</summary>
+    private BudgetTrackerDbContext StoreContext() =>
+        new(new DbContextOptionsBuilder<BudgetTrackerDbContext>().UseInMemoryDatabase(_databaseName).Options);
+
+    private async Task<int> SeedAsync(string name, bool isActive, int userId = UserId)
+    {
+        var plan = new BudgetPlan
+        {
+            UserId = userId,
+            Name = name,
+            PlanMonth = new DateTime(2026, 3, 1),
+            NetIncomeMonthly = 5000m,
+            IsActive = isActive,
+        };
+        _context.BudgetPlans.Add(plan);
+        await _context.SaveChangesAsync();
+        return plan.Id;
+    }
+
+    private async Task<Dictionary<int, bool>> StoredActiveFlagsAsync()
+    {
+        await using var store = StoreContext();
+        return await store.BudgetPlans.ToDictionaryAsync(bp => bp.Id, bp => bp.IsActive);
     }
 
     public void Dispose() => _context.Dispose();
@@ -69,5 +96,88 @@ public class BudgetPlanAccessorTests : IDisposable
         _interceptor.FailNextSaveWith(PostgresErrorCodes.UniqueViolation, "PK_BudgetPlans");
 
         await Assert.ThrowsAsync<DbUpdateException>(() => BuildSut().CreateAsync(BuildPlan()));
+    }
+
+    [Fact]
+    public async Task Activate_MakesThePlanTheUsersOnlyActivePlan()
+    {
+        var old = await SeedAsync("Old", isActive: true);
+        var alsoActive = await SeedAsync("Also active", isActive: true);
+        var target = await SeedAsync("Target", isActive: false);
+        var otherUsers = await SeedAsync("Someone else's", isActive: true, userId: UserId + 1);
+
+        Assert.True(await BuildSut().ActivateAsync(target, UserId));
+
+        var stored = await StoredActiveFlagsAsync();
+        Assert.False(stored[old]);
+        Assert.False(stored[alsoActive]);
+        Assert.True(stored[target]);
+        Assert.True(stored[otherUsers]);
+    }
+
+    [Fact]
+    public async Task Activate_PlanOfAnotherUserOrMissing_ReturnsFalseAndChangesNothing()
+    {
+        var mine = await SeedAsync("Mine", isActive: true);
+        var theirs = await SeedAsync("Theirs", isActive: false, userId: UserId + 1);
+
+        Assert.False(await BuildSut().ActivateAsync(theirs, UserId));
+        Assert.False(await BuildSut().ActivateAsync(999, UserId));
+
+        var stored = await StoredActiveFlagsAsync();
+        Assert.True(stored[mine]);
+        Assert.False(stored[theirs]);
+    }
+
+    [Fact]
+    public async Task Activate_SaveFails_LeavesTheActivePlanAsItWas()
+    {
+        var old = await SeedAsync("Old", isActive: true);
+        var target = await SeedAsync("Target", isActive: false);
+        _interceptor.FailNextSaveWith(PostgresErrorCodes.SerializationFailure, "");
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => BuildSut().ActivateAsync(target, UserId));
+
+        var stored = await StoredActiveFlagsAsync();
+        Assert.True(stored[old]);
+        Assert.False(stored[target]);
+    }
+
+    [Fact]
+    public async Task Delete_WithAPlanToActivate_DeletesAndActivatesIt()
+    {
+        var deleting = await SeedAsync("Deleting", isActive: true);
+        var next = await SeedAsync("Next", isActive: false);
+
+        Assert.True(await BuildSut().DeleteAsync(deleting, UserId, activateId: next));
+
+        var stored = await StoredActiveFlagsAsync();
+        Assert.False(stored.ContainsKey(deleting));
+        Assert.True(stored[next]);
+    }
+
+    [Fact]
+    public async Task Delete_SaveFails_KeepsThePlanAndActivatesNothing()
+    {
+        var deleting = await SeedAsync("Deleting", isActive: true);
+        var next = await SeedAsync("Next", isActive: false);
+        _interceptor.FailNextSaveWith(PostgresErrorCodes.SerializationFailure, "");
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => BuildSut().DeleteAsync(deleting, UserId, activateId: next));
+
+        var stored = await StoredActiveFlagsAsync();
+        Assert.True(stored[deleting]);
+        Assert.False(stored[next]);
+    }
+
+    [Fact]
+    public async Task Delete_PlanToActivateBelongsToAnotherUser_IsNotActivated()
+    {
+        var deleting = await SeedAsync("Deleting", isActive: true);
+        var theirs = await SeedAsync("Theirs", isActive: false, userId: UserId + 1);
+
+        Assert.True(await BuildSut().DeleteAsync(deleting, UserId, activateId: theirs));
+
+        Assert.False((await StoredActiveFlagsAsync())[theirs]);
     }
 }

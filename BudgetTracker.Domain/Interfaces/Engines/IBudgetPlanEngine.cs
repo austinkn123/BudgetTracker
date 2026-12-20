@@ -29,4 +29,14 @@ public interface IBudgetPlanEngine
     /// <param name="month">The first day of the month being governed.</param>
     /// <returns>The governing plan, or null when no active plan has taken effect by <paramref name="month"/>.</returns>
     BudgetPlan? SelectEffectivePlan(IEnumerable<BudgetPlan> plans, DateTime month);
+
+    /// <summary>
+    /// The plan to activate when <paramref name="deletingId"/> is deleted: when it is the user's only active plan, the
+    /// newest other plan (the first the Budget page lists: latest month, then name), so the user keeps an active plan.
+    /// </summary>
+    /// <param name="plans">The user's plans, including the one being deleted.</param>
+    /// <param name="deletingId">The plan being deleted.</param>
+    /// <returns>The id of the plan to activate, or null when another plan is still active, the deleted plan is not
+    /// active, or no other plan exists.</returns>
+    int? SelectPlanToActivateOnDelete(IEnumerable<BudgetPlan> plans, int deletingId);
 }

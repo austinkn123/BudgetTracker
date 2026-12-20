@@ -27,32 +27,19 @@ export const useBudgetPlanManagement = (
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add');
   const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
   const [initialValues, setInitialValues] = useState<BudgetPlanFormData>(defaultValues);
+  // A failure while the dialog is open is shown inside it: the page banner renders behind the modal.
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   const activePlan = useMemo(
     () => budgetPlans.find((plan) => plan.isActive) ?? null,
     [budgetPlans],
   );
 
-  const deactivateOtherActivePlans = useCallback(async (targetPlanId: number | null) => {
-    const plansToDeactivate = budgetPlans.filter(
-      (plan) => plan.isActive && plan.id !== targetPlanId,
-    );
-
-    await Promise.all(
-      plansToDeactivate.map((plan) =>
-        budgetPlanService.update(plan.id, {
-          ...plan,
-          isActive: false,
-          updatedAt: new Date().toISOString(),
-        }),
-      ),
-    );
-  }, [budgetPlans]);
-
   const openForAdd = useCallback(() => {
     setDialogMode('add');
     setEditingPlanId(null);
     setInitialValues({ ...defaultValues });
+    setDialogError(null);
     setDialogOpen(true);
   }, []);
 
@@ -65,6 +52,7 @@ export const useBudgetPlanManagement = (
       netIncomeMonthly: plan.netIncomeMonthly,
       isActive: plan.isActive,
     });
+    setDialogError(null);
     setDialogOpen(true);
   }, []);
 
@@ -72,81 +60,84 @@ export const useBudgetPlanManagement = (
     setDialogOpen(false);
   }, []);
 
+  // "Set as active" never deactivates other plans one PUT at a time: the plan is saved first, then made the only
+  // active plan by one server write, so a failure at either step can't leave the user with no active plan.
   const savePlanMutation = useMutation({
-    mutationFn: async (values: BudgetPlanFormData) => {
-      if (dialogMode === 'add') {
-        if (values.isActive) {
-          await deactivateOtherActivePlans(null);
-        }
+    onMutate: () => setDialogError(null),
+    mutationFn: async (values: BudgetPlanFormData): Promise<{ activationFailed: boolean }> => {
+      let planId: number;
+      let needsActivation = values.isActive;
 
-        await budgetPlanService.create({
+      if (dialogMode === 'add') {
+        const created = await budgetPlanService.create({
           userId: 0,
           name: values.name,
           planMonth: toPlanMonthValue(values.planMonth),
           netIncomeMonthly: values.netIncomeMonthly,
-          isActive: values.isActive,
+          isActive: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
           entries: [],
         });
+        planId = created.id;
+      } else {
+        if (editingPlanId === null) {
+          throw new Error('No budget plan selected for edit.');
+        }
 
-        return;
+        const existingPlan = budgetPlans.find((plan) => plan.id === editingPlanId);
+        if (!existingPlan) {
+          throw new Error('Budget plan not found.');
+        }
+
+        await budgetPlanService.update(existingPlan.id, {
+          ...existingPlan,
+          name: values.name,
+          planMonth: toPlanMonthValue(values.planMonth),
+          netIncomeMonthly: values.netIncomeMonthly,
+          // Unticking deactivates here; ticking is left to activate, which also clears the other active plans.
+          isActive: values.isActive && existingPlan.isActive,
+          updatedAt: new Date().toISOString(),
+        });
+        planId = existingPlan.id;
+        needsActivation =
+          values.isActive && !budgetPlans.every((plan) => plan.isActive === (plan.id === planId));
       }
 
-      if (editingPlanId === null) {
-        throw new Error('No budget plan selected for edit.');
+      if (!needsActivation) {
+        return { activationFailed: false };
       }
 
-      const existingPlan = budgetPlans.find((plan) => plan.id === editingPlanId);
-      if (!existingPlan) {
-        throw new Error('Budget plan not found.');
+      try {
+        await budgetPlanService.activate(planId);
+        return { activationFailed: false };
+      } catch {
+        // The plan itself is saved and the old active plan is untouched; say so rather than ask for a retry
+        // that would now fail as a duplicate name.
+        return { activationFailed: true };
       }
-
-      if (values.isActive) {
-        await deactivateOtherActivePlans(existingPlan.id);
-      }
-
-      await budgetPlanService.update(existingPlan.id, {
-        ...existingPlan,
-        name: values.name,
-        planMonth: toPlanMonthValue(values.planMonth),
-        netIncomeMonthly: values.netIncomeMonthly,
-        isActive: values.isActive,
-        updatedAt: new Date().toISOString(),
-      });
     },
-    onSuccess: async () => {
+    onSuccess: async ({ activationFailed }) => {
       await invalidatePlanQueries(queryClient);
-      setStatusError(null);
-      setStatusMessage(dialogMode === 'add' ? 'Budget plan created.' : 'Budget plan updated.');
+      const done = dialogMode === 'add' ? 'Budget plan created' : 'Budget plan updated';
+      if (activationFailed) {
+        setStatusMessage(null);
+        setStatusError(`${done}, but it couldn't be made active. Use Set active on its card.`);
+      } else {
+        setStatusError(null);
+        setStatusMessage(`${done}.`);
+      }
       closeDialog();
     },
     onError: (error: Error) => {
-      setStatusMessage(null);
-      setStatusError(errorMessage(error, "Couldn't save the plan. Please try again."));
+      setDialogError(errorMessage(error, "Couldn't save the plan. Please try again."));
     },
   });
 
+  // When the active plan is deleted, the server activates the next plan in the same write.
   const deletePlanMutation = useMutation({
-    mutationFn: async (planId: number) => {
-      const deletingPlan = budgetPlans.find((plan) => plan.id === planId);
-      if (!deletingPlan) {
-        throw new Error('Budget plan not found.');
-      }
-
-      await budgetPlanService.delete(planId);
-
-      if (deletingPlan.isActive) {
-        const fallbackPlan = budgetPlans.find((plan) => plan.id !== deletingPlan.id);
-        if (fallbackPlan) {
-          await budgetPlanService.update(fallbackPlan.id, {
-            ...fallbackPlan,
-            isActive: true,
-            updatedAt: new Date().toISOString(),
-          });
-        }
-      }
-    },
+    onMutate: () => setDialogError(null),
+    mutationFn: (planId: number) => budgetPlanService.delete(planId),
     onSuccess: async () => {
       await invalidatePlanQueries(queryClient);
       setStatusError(null);
@@ -154,8 +145,13 @@ export const useBudgetPlanManagement = (
       closeDialog();
     },
     onError: (error: Error) => {
+      const message = errorMessage(error, "Couldn't delete the plan. Please try again.");
+      if (dialogOpen) {
+        setDialogError(message);
+        return;
+      }
       setStatusMessage(null);
-      setStatusError(errorMessage(error, "Couldn't delete the plan. Please try again."));
+      setStatusError(message);
     },
   });
 
@@ -170,18 +166,7 @@ export const useBudgetPlanManagement = (
         return false;
       }
 
-      const plansToUpdate = budgetPlans.filter((plan) => plan.isActive || plan.id === planId);
-
-      await Promise.all(
-        plansToUpdate.map((plan) =>
-          budgetPlanService.update(plan.id, {
-            ...plan,
-            isActive: plan.id === planId,
-            updatedAt: new Date().toISOString(),
-          }),
-        ),
-      );
-
+      await budgetPlanService.activate(planId);
       return true;
     },
     onSuccess: async (switched) => {
@@ -216,6 +201,7 @@ export const useBudgetPlanManagement = (
     activePlan,
     dialogOpen,
     dialogMode,
+    dialogError,
     initialValues,
     isSaving: savePlanMutation.isPending || deletePlanMutation.isPending,
     isSwitchingPlan: switchActiveMutation.isPending,

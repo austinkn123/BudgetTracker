@@ -196,7 +196,31 @@ public class BudgetPlanAccessor(BudgetTrackerDbContext context) : IBudgetPlanAcc
         return await SaveTranslatingNameViolationAsync() > 0;
     }
 
-    public async Task<bool> DeleteAsync(int id, int userId)
+    /// <inheritdoc />
+    public async Task<bool> ActivateAsync(int id, int userId)
+    {
+        var plans = await context.BudgetPlans
+            .Where(bp => bp.UserId == userId)
+            .ToListAsync();
+
+        if (plans.All(bp => bp.Id != id))
+        {
+            return false;
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var plan in plans.Where(bp => bp.IsActive != (bp.Id == id)))
+        {
+            plan.IsActive = plan.Id == id;
+            plan.UpdatedAt = now;
+        }
+
+        await context.SaveChangesAsync();
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> DeleteAsync(int id, int userId, int? activateId)
     {
         var budgetPlan = await context.BudgetPlans
             .Where(bp => bp.Id == id && bp.UserId == userId)
@@ -208,6 +232,20 @@ public class BudgetPlanAccessor(BudgetTrackerDbContext context) : IBudgetPlanAcc
         }
 
         context.BudgetPlans.Remove(budgetPlan);
+
+        if (activateId is { } nextId && nextId != id)
+        {
+            var next = await context.BudgetPlans
+                .Where(bp => bp.Id == nextId && bp.UserId == userId)
+                .FirstOrDefaultAsync();
+
+            if (next is { IsActive: false })
+            {
+                next.IsActive = true;
+                next.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
         return await context.SaveChangesAsync() > 0;
     }
 

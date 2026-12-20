@@ -107,7 +107,7 @@ const BudgetPlansSection = ({
               isSwitchingPlan={planManagement.isSwitchingPlan}
               onAddLine={lineForm.openForAdd}
               onEditLine={lineForm.openForEdit}
-              onSwitchActive={(planId) => void planManagement.switchActivePlan(planId)}
+              onSwitchActive={(planId) => void planManagement.switchActivePlan(planId).catch(() => undefined)}
               onEditPlan={planManagement.openForEdit}
               onDeletePlan={(selectedPlan) => setPendingDeleteId(selectedPlan.id)}
             />
@@ -135,9 +135,10 @@ const BudgetPlansSection = ({
         mode={planManagement.dialogMode}
         initialValues={planManagement.initialValues}
         isSaving={planManagement.isSaving}
+        error={planManagement.dialogError}
         onClose={planManagement.closeDialog}
         onSave={planManagement.savePlan}
-        onDelete={() => planManagement.deletePlan()}
+        onDelete={() => planManagement.deletePlan().catch(() => undefined)}
       />
 
       <ConfirmModal
@@ -151,7 +152,7 @@ const BudgetPlansSection = ({
         onConfirm={() => {
           const planId = pendingDeleteId;
           setPendingDeleteId(null);
-          if (planId !== null) void planManagement.deletePlan(planId);
+          if (planId !== null) void planManagement.deletePlan(planId).catch(() => undefined);
         }}
       />
 

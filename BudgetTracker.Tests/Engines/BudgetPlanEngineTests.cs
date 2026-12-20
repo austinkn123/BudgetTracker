@@ -107,4 +107,55 @@ public class BudgetPlanEngineTests
     {
         Assert.Null(_engine.SelectEffectivePlan([], new DateTime(2026, 6, 1)));
     }
+
+    [Fact]
+    public void Should_ActivateTheNewestOtherPlan_When_DeletingTheOnlyActivePlan()
+    {
+        var plans = new[]
+        {
+            Plan(1, new DateTime(2026, 6, 1)),
+            Plan(2, new DateTime(2026, 3, 1), isActive: false),
+            Plan(3, new DateTime(2026, 5, 1), isActive: false),
+        };
+
+        Assert.Equal(3, _engine.SelectPlanToActivateOnDelete(plans, deletingId: 1));
+    }
+
+    [Fact]
+    public void Should_BreakMonthTiesByName_When_PickingThePlanToActivate()
+    {
+        var plans = new[]
+        {
+            Plan(1, new DateTime(2026, 6, 1)),
+            Plan(2, new DateTime(2026, 5, 1), isActive: false),
+            Plan(3, new DateTime(2026, 5, 1), isActive: false),
+        };
+        plans[1].Name = "Stretch";
+        plans[2].Name = "Baseline";
+
+        Assert.Equal(3, _engine.SelectPlanToActivateOnDelete(plans, deletingId: 1));
+    }
+
+    [Fact]
+    public void Should_ActivateNothing_When_AnotherPlanIsStillActive()
+    {
+        var plans = new[] { Plan(1, new DateTime(2026, 6, 1)), Plan(2, new DateTime(2026, 3, 1)) };
+
+        Assert.Null(_engine.SelectPlanToActivateOnDelete(plans, deletingId: 1));
+    }
+
+    [Fact]
+    public void Should_ActivateNothing_When_DeletingAnInactivePlan()
+    {
+        var plans = new[] { Plan(1, new DateTime(2026, 6, 1), isActive: false), Plan(2, new DateTime(2026, 3, 1), isActive: false) };
+
+        Assert.Null(_engine.SelectPlanToActivateOnDelete(plans, deletingId: 1));
+    }
+
+    [Fact]
+    public void Should_ActivateNothing_When_DeletingTheLastPlanOrAnUnknownOne()
+    {
+        Assert.Null(_engine.SelectPlanToActivateOnDelete([Plan(1, new DateTime(2026, 6, 1))], deletingId: 1));
+        Assert.Null(_engine.SelectPlanToActivateOnDelete([Plan(1, new DateTime(2026, 6, 1), isActive: false)], deletingId: 9));
+    }
 }
