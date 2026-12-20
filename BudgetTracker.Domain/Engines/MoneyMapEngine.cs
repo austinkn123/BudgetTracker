@@ -19,7 +19,6 @@ public class MoneyMapEngine : IMoneyMapEngine
     private const int BiweeklyDays = 14;
     private const int RecentPaychecks = 6;
     private const string ExtraPaycheckLabel = "Extra paycheck";
-    private const decimal DaysPerMonth = 365.25m / 12;
 
     // A payment is the bill itself, not a fee or top-up, when it is at least this share of the plan's yearly amount.
     private const decimal BillShareOfAnnual = 0.25m;
@@ -38,11 +37,10 @@ public class MoneyMapEngine : IMoneyMapEngine
             return Result<MoneyMap>.Failure(error);
 
         today = today.Date;
-        var from = WindowStart(today, months);
+        var (from, divisor) = AveragingWindow(historyStart, today, months);
         var plan = EffectivePlan(plans, today);
         var names = categories.ToDictionary(c => c.Id, c => c.Name);
         var window = transactions.Where(t => t.OccurredAt.Date >= from && t.OccurredAt.Date <= today).ToList();
-        var divisor = MonthsAveraged(historyStart, from, today, months);
         var spend = window.Where(t => t.TransactionType == Expense).ToList();
 
         var upcoming = plan is null
@@ -65,16 +63,24 @@ public class MoneyMapEngine : IMoneyMapEngine
     }
 
     /// <summary>
-    /// The months to average over: the whole window, or, when the history starts inside it, the time it covers. Never
-    /// below one month, so a first week of data is shown as it is rather than multiplied up.
+    /// Where the window starts and how many months it divides by: the whole window, or, when the history starts inside
+    /// it, the most whole months back from today that the history covers. A bill or paycheck lands once in each whole
+    /// month, so the oldest part-month is left out: dividing by its fraction counted four rents over 3.3 months (QA M2).
+    /// Under one whole month, the history is shown as one month as it is rather than multiplied up.
     /// </summary>
-    private static decimal MonthsAveraged(DateTime? historyStart, DateTime from, DateTime today, int months)
+    private static (DateTime From, int Months) AveragingWindow(DateTime? historyStart, DateTime today, int months)
     {
-        if (historyStart?.Date is not DateTime start || start <= from)
-            return months;
+        var full = WindowStart(today, months);
+        if (historyStart?.Date is not DateTime start || start <= full)
+            return (full, months);
 
-        var covered = ((today - start).Days + 1) / DaysPerMonth;
-        return Math.Clamp(covered, 1m, months);
+        for (var whole = months - 1; whole >= 1; whole--)
+        {
+            if (WindowStart(today, whole) >= start)
+                return (WindowStart(today, whole), whole);
+        }
+
+        return (full, 1);
     }
 
     /// <inheritdoc />

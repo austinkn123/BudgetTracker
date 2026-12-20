@@ -105,12 +105,12 @@ public sealed class FirstSyncBudgetPostgresTests(PostgresFixture fixture)
         Assert.True(map.IsSuccess);
         Assert.Null(map.Value!.PlanName);
         Assert.Contains(map.Value.Lines, l => l.CategoryId == byPrimary["LOAN_PAYMENTS"].Id);
-        // The history covers 48 days (the oldest row is 47 days back), so the averages are over that, not 12 months.
-        var months = 48 / (365.25m / 12);
-        Assert.Equal(months, map.Value.MonthsAveraged);
+        // The history covers 48 days (the oldest row is 47 days back): one whole month back from today, so the
+        // averages are that month's figures, not 12 months' worth and not 48 days spread over 1.6 months.
+        Assert.Equal(1m, map.Value.MonthsAveraged);
         var unsorted = Assert.Single(map.Value.Lines, l => l.CategoryId is null);
-        Assert.Equal(Math.Round(135m / months, 2, MidpointRounding.AwayFromZero), unsorted.ActualMonthly);
-        Assert.Equal(Math.Round(4800m / months, 2, MidpointRounding.AwayFromZero), map.Value.ActualIncomeMonthly);
+        Assert.Equal(60m, unsorted.ActualMonthly);            // the Zelle payment; Venmo is older than the month
+        Assert.Equal(2400m, map.Value.ActualIncomeMonthly);   // one paycheck in the month
     }
 
     private async Task LinkCheckingAsync(int userId)

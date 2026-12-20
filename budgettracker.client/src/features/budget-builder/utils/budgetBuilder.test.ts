@@ -192,9 +192,8 @@ describe('shortHistory', () => {
 
   it('says how much history a newly linked bank has sent', () => {
     expect(shortHistory({ ...MAP, monthsAveraged: 1 })).toBe('a few weeks');
-    // 48 days.
-    expect(shortHistory({ ...MAP, monthsAveraged: 48 / (365.25 / 12) })).toBe('7 weeks');
-    expect(shortHistory({ ...MAP, monthsAveraged: 4.2 })).toBe('4 months');
+    expect(shortHistory({ ...MAP, monthsAveraged: 2 })).toBe('2 months');
+    expect(shortHistory({ ...MAP, monthsAveraged: 4 })).toBe('4 months');
   });
 });
 

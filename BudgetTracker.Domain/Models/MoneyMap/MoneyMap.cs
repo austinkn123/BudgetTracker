@@ -5,14 +5,15 @@ namespace BudgetTracker.Domain.Models.MoneyMap;
 /// lump-sum bills and extra paychecks ahead.
 /// </summary>
 /// <param name="PlanName">The newest active plan, or null when the user has none.</param>
-/// <param name="From">First day of the window the actuals average over: the same day <paramref name="Months"/> months ago, plus one.</param>
+/// <param name="From">First day of the window the actuals average over: the same day <paramref name="MonthsAveraged"/>
+/// months ago, plus one.</param>
 /// <param name="To">Last day of the window (today).</param>
 /// <param name="Months">Months in the window, which ends today.</param>
 /// <param name="PlannedIncomeMonthly">A normal month's pay, per the plan.</param>
 /// <param name="ActualIncomeMonthly">Income that actually landed, averaged over the window.</param>
 /// <param name="MonthsAveraged">
-/// How many months every actual is divided by: <paramref name="Months"/>, or less when the history starts inside the
-/// window (never below 1).
+/// How many months every actual is divided by: <paramref name="Months"/>, or, when the history starts inside the
+/// window, the whole months back from today that it covers. Always a whole number, never below 1.
 /// </param>
 /// <param name="UnsortedNetMonthly">
 /// Net spend with no category, averaged like the lines and signed: negative when more came back unsorted (a friend's

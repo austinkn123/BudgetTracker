@@ -121,13 +121,13 @@ export const buildDraft = (plan: BudgetPlan | null, map: MoneyMap, categories: C
 
 /**
  * How much bank history the averages cover, in words, when it is less than the whole window (a bank linked a few
- * weeks ago); null when the window is full. Under about six weeks the server counts it as one month, so it is vague.
+ * weeks ago); null when the window is full. The server counts whole months, and anything under two as one, so one
+ * month is vague.
  */
 export const shortHistory = (map: MoneyMap): string | null => {
   const covered = map.monthsAveraged ?? map.months;
   if (covered >= map.months) return null;
-  if (covered < 1.5) return 'a few weeks';
-  if (covered < 3) return `${Math.round((covered * 365.25) / 12 / 7)} weeks`;
+  if (covered < 2) return 'a few weeks';
   return `${Math.round(covered)} months`;
 };
 

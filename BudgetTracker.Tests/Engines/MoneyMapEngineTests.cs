@@ -138,9 +138,9 @@ public class MoneyMapEngineTests
     // ── Short history ───────────────────────────────────────────────────────
 
     [Fact]
-    public void ShortHistory_AveragesOverTheTimeItCovers_NotTheWholeWindow()
+    public void ShortHistory_AveragesOverTheWholeMonthsItCovers_NotTheWholeWindow()
     {
-        // A bank linked 61 days ago (2026-08-31 through 2026-10-30 is 61 days, two months of 30.4375).
+        // A bank linked 61 days ago: 2026-08-31 through 2026-10-30 is exactly two whole months back from today.
         var start = new DateTime(2026, 8, 31);
         var rows = new[]
         {
@@ -150,11 +150,51 @@ public class MoneyMapEngineTests
         };
 
         var map = Build(null, rows, historyStart: start);
-        var months = 61 / (365.25m / 12);
 
-        Assert.Equal(months, map.MonthsAveraged);
-        Assert.Equal(Math.Round(800m / months, 2, MidpointRounding.AwayFromZero), Assert.Single(map.Lines).ActualMonthly);
-        Assert.Equal(Math.Round(6000m / months, 2, MidpointRounding.AwayFromZero), map.ActualIncomeMonthly);
+        Assert.Equal(2m, map.MonthsAveraged);
+        Assert.Equal(start, map.From);
+        Assert.Equal(400m, Assert.Single(map.Lines).ActualMonthly);
+        Assert.Equal(3000m, map.ActualIncomeMonthly);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(28)]
+    public void ShortHistory_AMonthlyBillAveragesToItsAmount_WhateverDayItLands(int billDay)
+    {
+        // QA M2: history from Sep 1, today Dec 10. Dividing by 3.32 months of days counted four Sep-Dec rents over
+        // 3.3 months. Only whole months back from today count (Sep 11 to Dec 10), so each bill lands in it once a month.
+        var today = new DateTime(2026, 12, 10);
+        var rows = Enumerable.Range(9, 4)
+            .Select(month => new DateTime(2026, month, billDay))
+            .Where(day => day <= today)
+            .Select(day => Row(2, -2450m, day, payee: "Rent"))
+            .ToList();
+
+        var map = _sut.Build([], rows, Categories, today, 12, historyStart: new DateTime(2026, 9, 1)).Value!;
+
+        Assert.Equal(3m, map.MonthsAveraged);
+        Assert.Equal(new DateTime(2026, 9, 11), map.From);
+        Assert.Equal(2450m, Assert.Single(map.Lines).ActualMonthly);
+    }
+
+    [Fact]
+    public void ShortHistory_PayOnThe1stAnd15th_AveragesToTwoPaychecks()
+    {
+        // QA M2: income read $6,540 a month for $3,100 twice a month.
+        var today = new DateTime(2026, 12, 10);
+        var rows = new[] { 1, 15 }
+            .SelectMany(day => Enumerable.Range(9, 4).Select(month => new DateTime(2026, month, day)))
+            .Where(day => day <= today)
+            .Select(day => Row(1, 3100m, day, "Income"))
+            .ToList();
+
+        var map = _sut.Build([], rows, Categories, today, 12, historyStart: new DateTime(2026, 9, 1)).Value!;
+
+        Assert.Equal(6200m, map.ActualIncomeMonthly);
     }
 
     [Fact]
