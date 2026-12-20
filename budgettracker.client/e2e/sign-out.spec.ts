@@ -30,6 +30,7 @@ test('a rejected session removes it too', async ({ page }) => {
   await page.getByRole('button', { name: 'Open navigation menu' }).click();
   await page.getByRole('link', { name: 'Transactions' }).click();
 
-  // The app reloads on /login here and signIn() seeds the session again, so only the draft is checked.
-  await expect.poll(() => savedDraft(page)).toBeNull();
+  // The app reloads on /login here and signIn() seeds the session again, so only the draft is checked. A read that
+  // lands mid-reload loses its page context and throws, which would end the poll, so it counts as "not yet" instead.
+  await expect.poll(() => savedDraft(page).catch(() => 'reloading')).toBeNull();
 });
