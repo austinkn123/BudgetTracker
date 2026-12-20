@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getStatusHeadline } from './planCopy';
+import { getStatusHeadline, noBankHeadline } from './planCopy';
 
 const JUNE = '2026-06-01';
 
@@ -29,5 +29,11 @@ describe('getStatusHeadline', () => {
 
   it('names the plan month, not the current month', () => {
     expect(getStatusHeadline(0, 0.5, '2026-11-01')).toBe('Right on the trail for November');
+  });
+});
+
+describe('noBankHeadline (QA L3)', () => {
+  it('names the plan month without judging spending nobody can see yet', () => {
+    expect(noBankHeadline('2026-12-01')).toBe('Your plan for December');
   });
 });

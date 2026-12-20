@@ -22,7 +22,9 @@ const BudgetPage = () => {
         <ErrorState title="Couldn't load your budget" onRetry={() => void refetch()} isRetrying={isFetching} />
       ) : isPending || !map || !split ? (
         <Skeleton height={520} className="rounded-xl" />
-      ) : (
+      ) : !map.lines.some((l) => l.planMonthly > 0) ? null : (
+        // With no plan (or one with no spending lines) the table would read "The plan spends $0"; the plan section
+        // below says how to make one, as Home does.
         <BudgetTable
           lines={map.lines}
           months={averagedMonths(map)}

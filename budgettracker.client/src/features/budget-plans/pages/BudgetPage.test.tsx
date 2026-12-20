@@ -3,17 +3,17 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PlaidConnectionView } from '../../../shared/types/api';
+import type { MoneyMap, MoneyMapLine, PlaidConnectionView } from '../../../shared/types/api';
 import { CHASE } from '../../../test/plaidFixtures';
 import { createQueryWrapper, createTestQueryClient } from '../../../test/renderWithQueryClient';
 import BudgetPage from './BudgetPage';
 
-const map = vi.hoisted(() => ({ refetch: vi.fn(), isError: true }));
+const map = vi.hoisted(() => ({ refetch: vi.fn(), isError: true, data: undefined as MoneyMap | undefined }));
 const plaid = vi.hoisted(() => ({ connections: [] as PlaidConnectionView[] }));
 
 vi.mock('../../money-map/hooks/useMoneyMap', () => ({
   useMoneyMap: () => ({
-    data: undefined,
+    data: map.data,
     isPending: false,
     isFetching: false,
     error: map.isError ? new Error('500') : null,
@@ -41,6 +41,7 @@ describe('BudgetPage', () => {
   beforeEach(() => {
     map.refetch = vi.fn();
     map.isError = true;
+    map.data = undefined;
     plaid.connections = [CHASE];
   });
 
@@ -66,5 +67,39 @@ describe('BudgetPage', () => {
     renderPage();
 
     expect(screen.queryByText('No bank linked yet')).not.toBeInTheDocument();
+  });
+
+  const line = (name: string, planMonthly: number, actualMonthly: number): MoneyMapLine =>
+    ({ categoryId: null, name, bucket: planMonthly > 0 ? 'Buffer' : null, cadence: planMonthly > 0 ? 'Monthly' : null,
+       planMonthly, actualMonthly, topPayees: [] }) as unknown as MoneyMapLine;
+  const moneyMap = (planName: string | null, lines: MoneyMapLine[]): MoneyMap => ({
+    planName,
+    from: '2026-01-01',
+    to: '2026-12-10',
+    months: 12,
+    monthsAveraged: 12,
+    plannedIncomeMonthly: 0,
+    actualIncomeMonthly: 6540,
+    lines,
+    upcoming: [],
+  });
+
+  it('shows no plan-vs-actual table, and no "$0 planned" sentence, before there is a plan (QA L3)', () => {
+    map.isError = false;
+    map.data = moneyMap(null, [line('Groceries', 0, 400)]);
+    renderPage();
+
+    expect(screen.queryByText(/The plan spends/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByText('plan tab')).toBeInTheDocument();
+  });
+
+  it('shows the plan against the bank once there is a plan', () => {
+    map.isError = false;
+    map.data = moneyMap('My budget', [line('Groceries', 500, 400)]);
+    renderPage();
+
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByText(/The plan spends \$500/)).toBeInTheDocument();
   });
 });

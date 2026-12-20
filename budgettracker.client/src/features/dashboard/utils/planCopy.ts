@@ -23,3 +23,9 @@ export const getStatusHeadline = (
   if (pacingDelta < 0.3) return `Drifting off the trail in ${monthName}`;
   return `Off the trail in ${monthName}`;
 };
+
+/**
+ * The month's headline when no bank is linked: spending reads $0, so a pacing verdict ("You're cruising") would be
+ * made up. Names the plan month instead.
+ */
+export const noBankHeadline = (planMonth: string): string => `Your plan for ${format(parseISO(planMonth), 'MMMM')}`;

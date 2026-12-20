@@ -15,7 +15,7 @@ import { useCategories } from '../../categories/hooks/useCategories';
 import { useTransactionSummary } from '../../transactions/hooks/useTransactionSummary';
 import { useWebull, useWebullRefreshOnOpen } from '../../webull/hooks/useWebull';
 import { summarizeNetWorth } from '../../dashboard/utils/netWorth';
-import { getStatusHeadline } from '../../dashboard/utils/planCopy';
+import { getStatusHeadline, noBankHeadline } from '../../dashboard/utils/planCopy';
 import { useBudgetAnalysis } from '../../dashboard/hooks/useBudgetAnalysis';
 import NetWorthCard from '../../dashboard/components/NetWorthCard';
 import StatStrip from '../../dashboard/components/StatStrip';
@@ -115,8 +115,11 @@ const Section = ({ title, detail, children }: { title: string; detail?: ReactNod
   </section>
 );
 
-/** This month against the plan: the trail headline and four figures. Nothing without an active plan. */
-const ThisMonth = ({ planMonth }: { planMonth: PlanPerformance }) => {
+/**
+ * This month against the plan: the trail headline and four figures. Nothing without an active plan. With no bank linked
+ * spending reads $0, so the headline names the month rather than calling it on pace.
+ */
+const ThisMonth = ({ planMonth, noBank }: { planMonth: PlanPerformance; noBank: boolean }) => {
   const { pacing, analyzedMonth, income } = planMonth;
   const daysLeft = Math.max(0, pacing.daysInMonth - pacing.daysElapsed);
   const stats: Stat[] = [
@@ -129,7 +132,14 @@ const ThisMonth = ({ planMonth }: { planMonth: PlanPerformance }) => {
   ];
 
   return (
-    <Section title={getStatusHeadline(pacing.pacingDelta, pacing.daysPct, analyzedMonth)} detail={`Measured against ${planMonth.plan.name}.`}>
+    <Section
+      title={noBank ? noBankHeadline(analyzedMonth) : getStatusHeadline(pacing.pacingDelta, pacing.daysPct, analyzedMonth)}
+      detail={
+        noBank
+          ? `Measured against ${planMonth.plan.name}. Link a bank to see this month's spending against it.`
+          : `Measured against ${planMonth.plan.name}.`
+      }
+    >
       <StatStrip stats={stats} />
     </Section>
   );
@@ -200,9 +210,10 @@ const MoneyMapPage = () => {
   const today = useToday();
   const { data: map, isPending, error, refetch: refetchMap, isFetching: isFetchingMap } = useMoneyMap(AVERAGE_MONTHS);
   const { data: analysis } = useBudgetAnalysis(startOfMonth(today), endOfMonth(today), TREND_MONTHS);
-  const { data: connections = [] } = usePlaidConnections();
+  const { data: connections = [], isSuccess: connectionsLoaded } = usePlaidConnections();
   const { data: webull } = useWebull();
   const { data: summary } = useTransactionSummary();
+  const noBank = connectionsLoaded && connections.length === 0;
 
   const cash = useMemo(
     () => summarizeNetWorth(connections, webull?.balances ?? [], summary?.pendingByAccount)?.cash ?? null,
@@ -223,7 +234,7 @@ const MoneyMapPage = () => {
         <UncategorizedNudge count={uncategorizedCount} />
       </div>
 
-      {analysis?.planMonth && <ThisMonth planMonth={analysis.planMonth} />}
+      {analysis?.planMonth && <ThisMonth planMonth={analysis.planMonth} noBank={noBank} />}
 
       <Section
         title="A normal month"
