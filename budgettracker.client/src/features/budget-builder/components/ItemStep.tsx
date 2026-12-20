@@ -4,9 +4,7 @@ import { Check, Plus } from 'lucide-react';
 import { Button, Modal } from '../../../shared/components/ui';
 import type { Category } from '../../../shared/types/api';
 import { cn } from '../../../shared/utils/cn';
-import { errorMessage } from '../../../shared/utils/errorMessage';
 import { currency, currencyPrecise } from '../../../shared/utils/format';
-import { useCategoryMutations } from '../../categories/hooks/useCategoryMutations';
 import { newItemKey, type Item, type StepKey } from '../utils/budgetBuilder';
 import AmountForm from './AmountForm';
 import NewCategoryForm from './NewCategoryForm';
@@ -36,9 +34,6 @@ const BIG_BUTTON = 'h-14 rounded-xl text-lg';
 const AMOUNT_FORM_ID = 'item-amount';
 const NEW_CATEGORY_FORM_ID = 'new-category';
 
-/** The builder shows its own errors; the shared category hook's status messages have nowhere to go here. */
-const ignore = () => {};
-
 /** Whole dollars unless the amount has cents: a $45.99 bill should not read as $46. */
 const money = (amount: number) => (Number.isInteger(amount) ? currency : currencyPrecise).format(amount);
 
@@ -56,17 +51,19 @@ interface ItemStepProps {
   addable: { category: Category; bankMonthly: number }[];
   onChange: (items: Item[]) => void;
   onAdd: (category: Category, bankMonthly: number) => void;
+  /** Adds a category by a name the list doesn't have; created only when the budget is saved. */
+  onAddNew: (name: string) => { key: string } | { error: string };
   /** Shown between the question and the list. */
   note?: ReactNode;
 }
 
 /** One builder step: a checklist of items, each with an amount to tap and change. */
-const ItemStep = ({ step, items, addable, onChange, onAdd, note }: ItemStepProps) => {
+const ItemStep = ({ step, items, addable, onChange, onAdd, onAddNew, note }: ItemStepProps) => {
   const copy = COPY[step];
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [adding, setAdding] = useState<'closed' | 'pick' | 'new'>('closed');
   const editing = items.find((i) => i.key === editingKey) ?? null;
-  const { createCategory } = useCategoryMutations({ setStatusMessage: ignore, setStatusError: ignore });
+  const [newError, setNewError] = useState<string | null>(null);
 
   const update = (key: string, changes: Partial<Item>) =>
     onChange(items.map((i) => (i.key === key ? { ...i, ...changes } : i)));
@@ -82,10 +79,10 @@ const ItemStep = ({ step, items, addable, onChange, onAdd, note }: ItemStepProps
   const addNew = (name: string) => {
     const match = addable.find((a) => a.category.name.toLowerCase() === name.toLowerCase());
     if (match) return pick(match.category, match.bankMonthly);
-    createCategory.mutate(
-      { userId: 0, name, categoryType: 'Expense' },
-      { onSuccess: (created) => pick(created, 0) },
-    );
+    const added = onAddNew(name);
+    if ('error' in added) return setNewError(added.error);
+    setAdding('closed');
+    setEditingKey(added.key);
   };
 
   return (
@@ -208,18 +205,10 @@ const ItemStep = ({ step, items, addable, onChange, onAdd, note }: ItemStepProps
         onClose={() => setAdding('closed')}
         title={adding === 'new' ? 'Add something new' : copy.add}
         maxWidth="xs"
-        disableBackdropClose={createCategory.isPending}
         actions={
           adding === 'new' ? (
             <div className="flex w-full flex-col gap-2">
-              <Button
-                type="submit"
-                form={NEW_CATEGORY_FORM_ID}
-                size="lg"
-                fullWidth
-                className={BIG_BUTTON}
-                loading={createCategory.isPending}
-              >
+              <Button type="submit" form={NEW_CATEGORY_FORM_ID} size="lg" fullWidth className={BIG_BUTTON}>
                 Next
               </Button>
               <Button variant="secondary" size="lg" fullWidth className={BIG_BUTTON} onClick={() => setAdding('pick')}>
@@ -234,18 +223,14 @@ const ItemStep = ({ step, items, addable, onChange, onAdd, note }: ItemStepProps
         }
       >
         {adding === 'new' ? (
-          <NewCategoryForm
-            id={NEW_CATEGORY_FORM_ID}
-            error={createCategory.error && errorMessage(createCategory.error, "Couldn't add it. Please try again.")}
-            onSubmit={addNew}
-          />
+          <NewCategoryForm id={NEW_CATEGORY_FORM_ID} error={newError} onSubmit={addNew} />
         ) : (
           <>
             {/* Native <button>: dashed full-width "make a new one" tile; no Button variant draws a dashed placeholder. */}
             <button
               type="button"
               onClick={() => {
-                createCategory.reset();
+                setNewError(null);
                 setAdding('new');
               }}
               className="focus-ring flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border-strong text-lg font-semibold text-primary transition-colors hover:bg-primary-subtle"

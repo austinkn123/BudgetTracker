@@ -3,8 +3,11 @@ import type { BudgetPlan, BudgetPlanEntry, Category, MoneyMap, MoneyMapLine } fr
 import {
   addableCategories,
   addItem,
+  addNewItem,
   buildDraft,
   clearSavedDraft,
+  linkNewCategories,
+  newCategoryNames,
   newItemKey,
   OTHER_NAME,
   paidBackUnsorted,
@@ -241,6 +244,72 @@ describe('addableCategories and addItem', () => {
   });
 });
 
+describe('a category named in the guide', () => {
+  const draft = () => buildDraft(plan(), MAP, CATEGORIES);
+
+  it('is added as a ticked item to create on save, not created now', () => {
+    const result = addNewItem(draft(), 'bills', '  Pet insurance ', CATEGORIES);
+
+    if (!('draft' in result)) throw new Error(result.error);
+    const item = result.draft.bills.find((i) => i.key === result.key);
+    expect(item).toMatchObject({ categoryId: null, name: 'Pet insurance', amount: 0, on: true, bankMonthly: 0, newCategory: true });
+  });
+
+  it('ticks and opens an item already in this step with that name, in any case', () => {
+    const unticked = { ...draft(), bills: draft().bills.map((i) => ({ ...i, on: false })) };
+
+    const result = addNewItem(unticked, 'bills', 'mortgage', CATEGORIES);
+
+    if (!('draft' in result)) throw new Error(result.error);
+    expect(result.draft.bills).toHaveLength(unticked.bills.length);
+    expect(result.draft.bills.find((i) => i.key === result.key)).toMatchObject({ categoryId: 1, on: true });
+  });
+
+  it('says where a name already in the budget is, rather than adding it twice', () => {
+    expect(addNewItem(draft(), 'bills', 'groceries', CATEGORIES)).toEqual({
+      error: '"groceries" is already in your budget, under Everyday spending.',
+    });
+    const withPets = addNewItem(draft(), 'everyday', 'Pet food', CATEGORIES);
+    if (!('draft' in withPets)) throw new Error(withPets.error);
+    expect(addNewItem(withPets.draft, 'yearly', 'PET FOOD', CATEGORIES)).toEqual({
+      error: '"PET FOOD" is already in your budget, under Everyday spending.',
+    });
+  });
+
+  it('refuses the name of a category that exists but is not spending, as the server would', () => {
+    expect(addNewItem(draft(), 'bills', 'paycheck', CATEGORIES)).toEqual({
+      error: 'A category named "Paycheck" already exists',
+    });
+  });
+
+  it('lists the ticked names to create once each, then links the created categories by name', () => {
+    let d = draft();
+    for (const [step, name] of [
+      ['bills', 'Pet insurance'],
+      ['everyday', 'Pet food'],
+      ['yearly', 'Vet'],
+    ] as const) {
+      const result = addNewItem(d, step, name, CATEGORIES);
+      if (!('draft' in result)) throw new Error(result.error);
+      d = result.draft;
+    }
+    d = { ...d, yearly: d.yearly.map((i) => (i.name === 'Vet' ? { ...i, on: false } : i)) };
+
+    expect(newCategoryNames(d)).toEqual(['Pet insurance', 'Pet food']);
+
+    const linked = linkNewCategories(d, [category(41, 'Pet insurance')]);
+    expect(linked.bills.find((i) => i.name === 'Pet insurance')).toMatchObject({ categoryId: 41, newCategory: false });
+    expect(newCategoryNames(linked)).toEqual(['Pet food']);
+  });
+
+  it('is never saved as a line with no category', () => {
+    const result = addNewItem(draft(), 'bills', 'Pet insurance', CATEGORIES);
+    if (!('draft' in result)) throw new Error(result.error);
+
+    expect(() => toPlan(result.draft, plan(), new Date())).toThrow();
+  });
+});
+
 describe('saved drafts', () => {
   beforeEach(() => window.localStorage.clear());
 
@@ -255,6 +324,14 @@ describe('saved drafts', () => {
     writeSavedDraft('10:a', 'everyday', draft);
 
     expect(readSavedDraft('10:a')).toEqual({ screen: 'everyday', draft });
+  });
+
+  it('keeps a category still to be created', () => {
+    const result = addNewItem(buildDraft(plan(), MAP, CATEGORIES), 'bills', 'Pet insurance', CATEGORIES);
+    if (!('draft' in result)) throw new Error(result.error);
+    writeSavedDraft('10:a', 'bills', result.draft);
+
+    expect(readSavedDraft('10:a')?.draft.bills.at(-1)).toMatchObject({ name: 'Pet insurance', newCategory: true });
   });
 
   it('ignores a draft for a plan that has changed since, a cleared one, or one that is not valid', () => {

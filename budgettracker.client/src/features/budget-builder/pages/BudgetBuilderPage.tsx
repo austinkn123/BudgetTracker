@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Landmark, Wallet } from 'lucide-react';
 import { Alert, Button, ErrorState, Skeleton } from '../../../shared/components/ui';
 import { budgetPlanService } from '../../../shared/services/budgetPlan.service';
+import { categoryService } from '../../../shared/services/category.service';
 import type { BudgetPlan, Category, MoneyMap } from '../../../shared/types/api';
 import { cn } from '../../../shared/utils/cn';
 import { errorMessage } from '../../../shared/utils/errorMessage';
@@ -17,9 +18,12 @@ import ItemStep from '../components/ItemStep';
 import {
   addableCategories,
   addItem,
+  addNewItem,
   buildDraft,
   clearSavedDraft,
   ITEM_STEPS,
+  linkNewCategories,
+  newCategoryNames,
   OTHER_NAME,
   paidBackUnsorted,
   pickPlan,
@@ -28,6 +32,7 @@ import {
   readSavedDraft,
   RESUMABLE_SCREENS,
   shortHistory,
+  STEP_NAMES,
   toPlan,
   totals,
   writeSavedDraft,
@@ -40,7 +45,7 @@ type Screen = (typeof SCREENS)[number];
 /** The four question screens, numbered for "Step 2 of 4". */
 const QUESTIONS: readonly Screen[] = ['income', 'bills', 'everyday', 'yearly'];
 
-const QUESTION_LABELS = ['Money coming in', 'Bills you must pay', 'Everyday spending', 'Bills once a year'];
+const QUESTION_LABELS = ['Money coming in', ...ITEM_STEPS.map((s) => STEP_NAMES[s])];
 
 /** Same window as the money map's default, so the averages match what it shows and the query is shared. */
 const AVERAGE_MONTHS = 12;
@@ -136,8 +141,18 @@ const Builder = ({ plan, map, categories }: BuilderProps) => {
   const move = (by: number) => setScreen(SCREENS[SCREENS.indexOf(screen) + by]);
 
   const save = useMutation({
-    mutationFn: () => {
-      const body = toPlan(draft, plan, new Date());
+    mutationFn: async () => {
+      // Categories named in the guide are made only now, so leaving the guide adds nothing. Each one is linked as it
+      // is made, so a retry after a failure part way doesn't make it twice.
+      let ready = draft;
+      for (const name of newCategoryNames(draft)) {
+        const created = await categoryService.create({ userId: 0, name, categoryType: 'Expense' });
+        ready = linkNewCategories(ready, [created]);
+        setDraft(ready);
+      }
+      if (ready !== draft) await queryClient.invalidateQueries({ queryKey: ['categories'] });
+
+      const body = toPlan(ready, plan, new Date());
       return plan ? budgetPlanService.update(plan.id, body) : budgetPlanService.create(body);
     },
     onSuccess: async () => {
@@ -276,6 +291,11 @@ const Builder = ({ plan, map, categories }: BuilderProps) => {
             addable={addableCategories(draft, screen, categories, map)}
             onChange={(items) => setDraft((d) => ({ ...d, [screen]: items }))}
             onAdd={(category, bankMonthly) => setDraft((d) => addItem(d, screen, category, bankMonthly))}
+            onAddNew={(name) => {
+              const added = addNewItem(draft, screen, name, categories);
+              if ('draft' in added) setDraft(added.draft);
+              return added;
+            }}
             note={
               screen === 'everyday' &&
               (uncategorized > 0 ? (

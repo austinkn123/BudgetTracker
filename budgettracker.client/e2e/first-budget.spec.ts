@@ -115,3 +115,45 @@ test('a new user gets a full first budget drafted from their bank', async ({ pag
   );
   expect(lines).toHaveLength(5);
 });
+
+test('a category named in the guide is only created when the budget is saved', async ({ page }) => {
+  const saved = await openGuideAsNewUser(page);
+  const created: string[] = [];
+  await page.route('**/api/categories', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: categories });
+    const { name } = route.request().postDataJSON() as Category;
+    created.push(name);
+    return route.fulfill({ status: 201, json: { ...starter(99, name, ''), plaidCategoryPrimary: null } });
+  });
+
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  // Bills: name a new one and give it an amount.
+  await page.getByRole('button', { name: 'Add another bill' }).click();
+  await page.getByRole('button', { name: 'Not on the list? Make a new one' }).click();
+  await page.getByLabel('What do you call it?').fill('Pet insurance');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('spinbutton', { name: 'How much each month?' }).fill('30');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(ticked(page, 'Pet insurance')).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  // The same name in another step says where it already is.
+  await page.getByRole('button', { name: 'Add something else' }).click();
+  await page.getByRole('button', { name: 'Not on the list? Make a new one' }).click();
+  await page.getByLabel('What do you call it?').fill('pet insurance');
+  await page.getByRole('dialog').getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('"pet insurance" is already in your budget, under Bills you must pay.')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to the list' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  expect(created).toEqual([]);
+
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Save my budget' }).click();
+
+  await expect.poll(() => saved.length).toBe(1);
+  expect(created).toEqual(['Pet insurance']);
+  expect(saved[0].entries.map((e) => [e.categoryId, e.bucket, e.amount])).toContainEqual([99, 'Core', 30]);
+});

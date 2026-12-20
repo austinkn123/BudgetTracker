@@ -13,6 +13,13 @@ export type StepKey = 'bills' | 'everyday' | 'yearly';
 
 export const ITEM_STEPS: readonly StepKey[] = ['bills', 'everyday', 'yearly'];
 
+/** Each step's name, as the guide lists it. */
+export const STEP_NAMES: Record<StepKey, string> = {
+  bills: 'Bills you must pay',
+  everyday: 'Everyday spending',
+  yearly: 'Bills once a year',
+};
+
 export interface Item {
   key: string;
   categoryId: number | null;
@@ -25,6 +32,11 @@ export interface Item {
   bankMonthly: number;
   /** The plan line this came from. New items have none. */
   entry?: BudgetPlanEntry;
+  /**
+   * A category named in the guide that doesn't exist yet (categoryId is null until then). It is created only when the
+   * budget is saved, so leaving the guide adds nothing.
+   */
+  newCategory?: boolean;
 }
 
 export interface Draft {
@@ -189,6 +201,51 @@ export const addItem = (draft: Draft, step: StepKey, category: Category, bankMon
   return { ...draft, [step]: items };
 };
 
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Adds a category the user names in a step. An item of that name in this step is ticked instead; a name already ticked
+ * in another step, or an existing category the step can't offer, is an error, as the server would refuse it on save.
+ * Pick existing categories from addableCategories first: this doesn't know their bank figures.
+ */
+export const addNewItem = (
+  draft: Draft,
+  step: StepKey,
+  name: string,
+  categories: Category[],
+): { draft: Draft; key: string } | { error: string } => {
+  const wanted = name.trim();
+  const here = draft[step].find((i) => sameName(i.name, wanted));
+  if (here) {
+    return { draft: { ...draft, [step]: draft[step].map((i) => (i === here ? { ...i, on: true } : i)) }, key: here.key };
+  }
+
+  const elsewhere = ITEM_STEPS.find((s) => draft[s].some((i) => i.on && sameName(i.name, wanted)));
+  if (elsewhere) return { error: `"${wanted}" is already in your budget, under ${STEP_NAMES[elsewhere]}.` };
+
+  const existing = categories.find((c) => sameName(c.name, wanted));
+  if (existing) return { error: `A category named "${existing.name}" already exists` };
+
+  const key = `new-${step}-named-${wanted.toLowerCase()}`;
+  const item: Item = { key, categoryId: null, name: wanted, amount: 0, on: true, bankMonthly: 0, newCategory: true };
+  return { draft: { ...draft, [step]: [...draft[step], item] }, key };
+};
+
+/** The categories to create before the budget is saved: ticked new names, once each. */
+export const newCategoryNames = (draft: Draft): string[] => {
+  const names = ITEM_STEPS.flatMap((s) => draft[s].filter((i) => i.on && i.newCategory).map((i) => i.name));
+  return names.filter((name, at) => names.findIndex((n) => sameName(n, name)) === at);
+};
+
+/** Points the new items at the categories just created for them, matched by name. */
+export const linkNewCategories = (draft: Draft, created: Category[]): Draft => {
+  const link = (item: Item): Item => {
+    const category = item.newCategory ? created.find((c) => sameName(c.name, item.name)) : undefined;
+    return category ? { ...item, categoryId: category.id, newCategory: false } : item;
+  };
+  return { ...draft, bills: draft.bills.map(link), everyday: draft.everyday.map(link), yearly: draft.yearly.map(link) };
+};
+
 // ---- Saved drafts: the answers so far, kept in localStorage so a reload or a closed tab doesn't lose them ----
 
 const DRAFT_KEY = USER_STORAGE_KEYS.budgetDraft;
@@ -206,6 +263,7 @@ const itemSchema = z.object({
   bankMonthly: z.number(),
   // Copied from the plan as the server sent it; the stamp ties the draft to that version of the plan.
   entry: z.custom<BudgetPlanEntry>((value) => typeof value === 'object' && value !== null).optional(),
+  newCategory: z.boolean().optional(),
 });
 
 const savedDraftSchema = z.object({
@@ -256,6 +314,8 @@ const orderOf = (entry: BudgetPlanEntry) => (entry.id > 0 ? entry.sortOrder : Nu
  * active one starts this month.
  */
 export const toPlan = (draft: Draft, plan: BudgetPlan | null, now: Date): BudgetPlan => {
+  // With no category it would save as the "not sorted yet" line.
+  if (newCategoryNames(draft).length > 0) throw new Error('Create the new categories before saving the budget.');
   const createdAt = now.toISOString();
   const income = (plan?.entries ?? []).filter((e) => e.lineType === 'Income');
   const expenses = ITEM_STEPS.flatMap((step) =>

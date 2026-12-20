@@ -8,7 +8,7 @@ const nameSchema = categorySchema.pick({ name: true });
 interface NewCategoryFormProps {
   /** Lets the dialog's submit button submit it via `form={id}`. */
   id: string;
-  /** A server error, such as a name already in use. */
+  /** Why the name can't be added, such as a name already in the budget. */
   error?: string | null;
   onSubmit: (name: string) => void;
 }
@@ -44,7 +44,9 @@ const NewCategoryForm = ({ id, error, onSubmit }: NewCategoryFormProps) => {
           {message}
         </p>
       )}
-      <p className="text-base text-ink-muted">Next, you can set how much it is.</p>
+      <p className="text-base text-ink-muted">
+        Next, you can set how much it is. It joins your categories when you save your budget.
+      </p>
     </form>
   );
 };
