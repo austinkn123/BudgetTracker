@@ -27,6 +27,10 @@ public static partial class PlaidLog
     [LoggerMessage(EventId = 2002, Level = LogLevel.Error, Message = "Sandbox reset_login for PlaidItem {PlaidItemId} failed")]
     public static partial void SandboxResetLoginFailed(this ILogger logger, Exception exception, int plaidItemId);
 
+    /// <summary>Plaid's /item/get or /accounts/get failed for a newly exchanged item, so it is revoked at Plaid.</summary>
+    [LoggerMessage(EventId = 2018, Level = LogLevel.Warning, Message = "Fetching details for new Plaid item {PlaidItemId} failed; revoking it at Plaid.")]
+    public static partial void NewItemFetchFailed(this ILogger logger, Exception exception, string plaidItemId);
+
     /// <summary>A newly exchanged item could not be saved, so it is revoked at Plaid.</summary>
     [LoggerMessage(EventId = 2003, Level = LogLevel.Warning, Message = "Persisting new Plaid item {PlaidItemId} failed; revoking it at Plaid.")]
     public static partial void PersistNewItemFailed(this ILogger logger, Exception exception, string plaidItemId);

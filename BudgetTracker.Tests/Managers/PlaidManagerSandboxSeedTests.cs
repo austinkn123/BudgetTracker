@@ -421,16 +421,18 @@ public class PlaidManagerSandboxSeedTests
     }
 
     [Fact]
-    public async Task Seed_ExchangeThrowsAfterThePreviousWasDeactivated_StillBumps()
+    public async Task Seed_LinkThrowsAfterThePreviousWasDeactivated_StillBumps()
     {
+        // A failure before the new item is saved is handled inside the link; saving its first transactions is not.
         _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(UserId)).ReturnsAsync([Item(12, new DateTime(2026, 9, 20))]);
         ArrangeTakeOffline(12, AccessTokenLookup.Found("token-12"));
-        ArrangeLinkPersists();
-        _accountAccessor.Setup(a => a.GetByUserIdAsync(UserId)).ThrowsAsync(new InvalidOperationException("db down"));
+        ArrangeLinkSucceeds();
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .ThrowsAsync(new InvalidOperationException("db down"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => BuildSut().SeedSandboxAsync(UserId, months: 2));
 
-        Assert.Equal(["exchange", $"bump:{UserId}"], _calls);
+        Assert.Equal(["exchange", $"bump:{UserId}", $"bump:{UserId}"], _calls);
     }
 
     [Fact]

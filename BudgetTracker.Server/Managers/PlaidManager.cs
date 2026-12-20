@@ -56,6 +56,7 @@ public class PlaidManager(
     private const string LoginRequiredErrorCode = "ITEM_LOGIN_REQUIRED";
 
     private const string AlreadyLinkedMessage = "This institution is already linked. Disconnect it first if you want to link it again.";
+    private const string LinkFailedMessage = "Could not link your bank. Please try again.";
     private const string ReconnectMessage = "A bank connection needs to be reconnected. Disconnect it and link it again.";
     private const string LoginRequiredMessage = "A bank needs you to sign in again. Open Settings and click Reconnect.";
     private const string MissingIdentityMessage = "Authenticated user identity is missing";
@@ -230,65 +231,75 @@ public class PlaidManager(
     /// </summary>
     private async Task<Result<PlaidSyncSummary>> LinkAsync(int userId, string publicToken)
     {
-        string accessToken;
-        string plaidItemId;
-        PlaidItemMetadata metadata;
-        IReadOnlyList<PlaidAccountDto> plaidAccounts;
-
+        PlaidExchangeResult exchange;
         try
         {
-            // Fetch — exchange + metadata + accounts
-            var exchange = await plaidAccessor.ExchangePublicTokenAsync(publicToken);
-            accessToken = exchange.AccessToken;
-            plaidItemId = exchange.ItemId;
-            metadata = await plaidAccessor.GetItemMetadataAsync(accessToken);
-            plaidAccounts = await plaidAccessor.GetAccountsAsync(accessToken);
+            exchange = await plaidAccessor.ExchangePublicTokenAsync(publicToken);
         }
         catch (Exception)
         {
-            return Result<PlaidSyncSummary>.Failure("Could not link your bank. Please try again.");
+            return Result<PlaidSyncSummary>.Failure(LinkFailedMessage);
         }
 
-        // Fetch + Compute — refuse a re-link of an active institution before any row is written,
-        // so the global unique index on PlaidAccountId is never what rejects it.
-        var activeItems = await itemAccessor.GetAllActiveByUserIdAsync(userId);
-        if (engine.IsAlreadyLinked(metadata.InstitutionId, plaidAccounts, activeItems))
+        // From here the exchange has created a billable Item at Plaid. Every way out that doesn't keep it revokes it,
+        // since no row would reference it and nothing else would ever remove it.
+        var (accessToken, plaidItemId) = (exchange.AccessToken, exchange.ItemId);
+
+        // Fetch — metadata + accounts
+        PlaidItemMetadata metadata;
+        IReadOnlyList<PlaidAccountDto> plaidAccounts;
+        try
         {
+            metadata = await plaidAccessor.GetItemMetadataAsync(accessToken);
+            plaidAccounts = await plaidAccessor.GetAccountsAsync(accessToken);
+        }
+        catch (Exception ex)
+        {
+            logger.NewItemFetchFailed(ex, plaidItemId);
             await RevokeUnkeptItemAsync(accessToken, plaidItemId);
-            return Result<PlaidSyncSummary>.Failure(AlreadyLinkedMessage);
+            return Result<PlaidSyncSummary>.Failure(LinkFailedMessage);
         }
 
-        // Compute — ensure a BudgetTracker account exists for each Plaid account
-        var userAccounts = await accountAccessor.GetByUserIdAsync(userId);
-        var allAccounts = userAccounts.ToList();
+        var allAccounts = new List<Account>();
         var accountSnapshots = new List<PlaidAccount>();
-
-        foreach (var plaidAcct in plaidAccounts)
-        {
-            var existingId = engine.ResolveBudgetTrackerAccountId(plaidAcct, allAccounts);
-            if (existingId is null)
-            {
-                var newAccount = engine.BuildBudgetTrackerAccount(plaidAcct, metadata.InstitutionName, userId);
-                var newId = await accountAccessor.CreateAsync(newAccount);
-                newAccount.Id = newId;
-                allAccounts.Add(newAccount);
-            }
-
-            accountSnapshots.Add(new PlaidAccount
-            {
-                PlaidAccountId = plaidAcct.AccountId,
-                Mask = plaidAcct.Mask,
-                Name = plaidAcct.Name,
-                AccountType = plaidAcct.Type,
-                AccountSubtype = plaidAcct.Subtype,
-                CurrentBalance = plaidAcct.CurrentBalance
-            });
-        }
-
-        // Persist — add the new item (existing connections stay active) + snapshot of Plaid accounts
         int newPlaidItemId;
         try
         {
+            // Fetch + Compute — refuse a re-link of an active institution before any row is written,
+            // so the global unique index on PlaidAccountId is never what rejects it.
+            var activeItems = await itemAccessor.GetAllActiveByUserIdAsync(userId);
+            if (engine.IsAlreadyLinked(metadata.InstitutionId, plaidAccounts, activeItems))
+            {
+                await RevokeUnkeptItemAsync(accessToken, plaidItemId);
+                return Result<PlaidSyncSummary>.Failure(AlreadyLinkedMessage);
+            }
+
+            // Compute — ensure a BudgetTracker account exists for each Plaid account
+            allAccounts.AddRange(await accountAccessor.GetByUserIdAsync(userId));
+
+            foreach (var plaidAcct in plaidAccounts)
+            {
+                var existingId = engine.ResolveBudgetTrackerAccountId(plaidAcct, allAccounts);
+                if (existingId is null)
+                {
+                    var newAccount = engine.BuildBudgetTrackerAccount(plaidAcct, metadata.InstitutionName, userId);
+                    var newId = await accountAccessor.CreateAsync(newAccount);
+                    newAccount.Id = newId;
+                    allAccounts.Add(newAccount);
+                }
+
+                accountSnapshots.Add(new PlaidAccount
+                {
+                    PlaidAccountId = plaidAcct.AccountId,
+                    Mask = plaidAcct.Mask,
+                    Name = plaidAcct.Name,
+                    AccountType = plaidAcct.Type,
+                    AccountSubtype = plaidAcct.Subtype,
+                    CurrentBalance = plaidAcct.CurrentBalance
+                });
+            }
+
+            // Persist — add the new item (existing connections stay active) + snapshot of Plaid accounts
             newPlaidItemId = await itemAccessor.AddAsync(
                 userId,
                 accessToken,

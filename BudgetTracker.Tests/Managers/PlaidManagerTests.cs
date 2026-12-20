@@ -424,6 +424,92 @@ public class PlaidManagerTests
         VerifyWarningLogged(Times.Exactly(2));
     }
 
+    /// <summary>Arranges an exchange that succeeds, so a billable Item exists at Plaid before anything else can fail.</summary>
+    private void ArrangeSuccessfulExchange()
+    {
+        _plaidAccessor.Setup(a => a.ExchangePublicTokenAsync("public-token", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaidExchangeResult("access-token-xyz", "plaid-item-1"));
+        _plaidAccessor.Setup(a => a.RemoveItemAsync("access-token-xyz", It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+    }
+
+    [Fact]
+    public async Task Should_RevokeTheExchangedItem_When_ItemGetFailsAfterTheExchange()
+    {
+        // Nothing would ever reference or remove the Item otherwise, and it can hold a Trial slot.
+        ArrangeSuccessfulExchange();
+        _plaidAccessor.Setup(a => a.GetItemMetadataAsync("access-token-xyz", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Plaid down"));
+
+        var result = await BuildSut().ExchangePublicTokenAsync(userId: 5, "public-token");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Could not link your bank. Please try again.", result.Error);
+        _plaidAccessor.Verify(a => a.RemoveItemAsync("access-token-xyz", It.IsAny<CancellationToken>()), Times.Once);
+        VerifyWarningLogged(Times.Once());
+    }
+
+    [Fact]
+    public async Task Should_RevokeTheExchangedItem_When_AccountsGetFailsAfterTheExchange()
+    {
+        ArrangeSuccessfulExchange();
+        _plaidAccessor.Setup(a => a.GetItemMetadataAsync("access-token-xyz", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaidItemMetadata("plaid-item-1", "ins_3", "Chase", null));
+        _plaidAccessor.Setup(a => a.GetAccountsAsync("access-token-xyz", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Plaid down"));
+
+        var result = await BuildSut().ExchangePublicTokenAsync(userId: 5, "public-token");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Could not link your bank. Please try again.", result.Error);
+        _plaidAccessor.Verify(a => a.RemoveItemAsync("access-token-xyz", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Should_StillReturnTheLinkFailure_When_RevokingAfterAFailedFetchFails()
+    {
+        ArrangeSuccessfulExchange();
+        _plaidAccessor.Setup(a => a.GetItemMetadataAsync("access-token-xyz", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Plaid down"));
+        _plaidAccessor.Setup(a => a.RemoveItemAsync("access-token-xyz", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Plaid still down"));
+
+        var result = await BuildSut().ExchangePublicTokenAsync(userId: 5, "public-token");
+
+        Assert.Equal("Could not link your bank. Please try again.", result.Error);
+        VerifyWarningLogged(Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Should_RevokeTheExchangedItem_When_CreatingItsAccountsFails()
+    {
+        ArrangeSuccessfulExchange();
+        _plaidAccessor.Setup(a => a.GetItemMetadataAsync("access-token-xyz", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaidItemMetadata("plaid-item-1", "ins_3", "Chase", null));
+        _plaidAccessor.Setup(a => a.GetAccountsAsync("access-token-xyz", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<PlaidAccountDto> { new("plaid-acct-1", "Plaid Checking", "0000", "depository", "checking") });
+        _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(5)).ReturnsAsync([]);
+        _accountAccessor.Setup(a => a.GetByUserIdAsync(5)).ReturnsAsync(Array.Empty<Account>());
+        _accountAccessor.Setup(a => a.CreateAsync(It.IsAny<Account>())).ThrowsAsync(new InvalidOperationException("db down"));
+
+        var result = await BuildSut().ExchangePublicTokenAsync(userId: 5, "public-token");
+
+        Assert.Equal("Could not save the new bank connection. Please try again.", result.Error);
+        _plaidAccessor.Verify(a => a.RemoveItemAsync("access-token-xyz", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Should_NotCallItemRemove_When_TheExchangeItselfFails()
+    {
+        // No Item was created, so there is nothing to revoke.
+        _plaidAccessor.Setup(a => a.ExchangePublicTokenAsync("public-token", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Plaid down"));
+
+        var result = await BuildSut().ExchangePublicTokenAsync(userId: 5, "public-token");
+
+        Assert.Equal("Could not link your bank. Please try again.", result.Error);
+        _plaidAccessor.Verify(a => a.RemoveItemAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task Exchange_EmptyPublicToken_ReturnsFailure()
     {
