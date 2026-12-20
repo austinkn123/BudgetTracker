@@ -417,6 +417,12 @@ public class PlaidManager(
                 // A deleted leg's partner on another bank is left as half a transfer; re-pairing reverts it.
                 await PairOwnAccountTransfersAsync(userId, (await categoryAccessor.GetByUserIdAsync(userId)).ToList());
             }
+            else if (plaidAccountIds.Count > 0)
+            {
+                // Kept history is the posted history: with the bank gone a pending row can never settle, so it would
+                // stay pending, and count as spending, forever.
+                await transactionAccessor.DeletePendingImportedByPlaidAccountIdsAsync(userId, plaidAccountIds);
+            }
         }
         finally
         {

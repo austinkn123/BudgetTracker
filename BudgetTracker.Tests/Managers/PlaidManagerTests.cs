@@ -56,6 +56,9 @@ public class PlaidManagerTests
             .Setup(a => a.GetLatestCategoryByPayeeAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>>()))
             .ReturnsAsync(new Dictionary<string, int>());
         _ruleAccessor.Setup(a => a.GetByUserIdAsync(It.IsAny<int>())).ReturnsAsync([]);
+        _txnAccessor
+            .Setup(a => a.DeletePendingImportedByPlaidAccountIdsAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>>()))
+            .ReturnsAsync(0);
         // Default to a user who has saved a budget, so their categories are left alone; setup tests override this.
         _planAccessor.Setup(a => a.GetByUserIdAsync(It.IsAny<int>())).ReturnsAsync([new BudgetPlan { Id = 1 }]);
     }
@@ -1217,6 +1220,24 @@ public class PlaidManagerTests
 
         Assert.True(result.IsSuccess);
         _txnAccessor.Verify(a => a.DeleteImportedByPlaidAccountIdsAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Disconnect_KeepingTransactions_DropsOnlyItsPendingRows_WhichCouldNeverSettle()
+    {
+        // QA L4: kept pending rows stayed pending forever and counted in spending.
+        _itemAccessor.Setup(a => a.GetActiveAccessTokenAsync(5, 11)).ReturnsAsync(AccessTokenLookup.Found("access-token-xyz"));
+        _plaidAccessor.Setup(a => a.RemoveItemAsync("access-token-xyz", It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _itemAccessor.Setup(a => a.DisconnectAsync(5, 11)).Callback(() => _calls.Add("disconnect")).ReturnsAsync(ChaseAccountIds);
+        _txnAccessor
+            .Setup(a => a.DeletePendingImportedByPlaidAccountIdsAsync(5, It.Is<IReadOnlyCollection<string>>(ids => ids.Order().SequenceEqual(new[] { "card", "chk" }))))
+            .Callback(() => _calls.Add("drop-pending"))
+            .ReturnsAsync(2);
+
+        var result = await BuildSut().DisconnectAsync(userId: 5, plaidItemId: 11, deleteTransactions: false);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["disconnect", "drop-pending", "bump:5"], _calls);
     }
 
     [Fact]

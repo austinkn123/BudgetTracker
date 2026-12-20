@@ -452,7 +452,14 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
     }
 
     /// <inheritdoc />
-    public async Task<int> DeleteImportedByPlaidAccountIdsAsync(int userId, IReadOnlyCollection<string> plaidAccountIds)
+    public Task<int> DeleteImportedByPlaidAccountIdsAsync(int userId, IReadOnlyCollection<string> plaidAccountIds) =>
+        DeleteImportedAsync(userId, plaidAccountIds, pendingOnly: false);
+
+    /// <inheritdoc />
+    public Task<int> DeletePendingImportedByPlaidAccountIdsAsync(int userId, IReadOnlyCollection<string> plaidAccountIds) =>
+        DeleteImportedAsync(userId, plaidAccountIds, pendingOnly: true);
+
+    private async Task<int> DeleteImportedAsync(int userId, IReadOnlyCollection<string> plaidAccountIds, bool pendingOnly)
     {
         if (plaidAccountIds.Count == 0)
             return 0;
@@ -460,6 +467,7 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
         var toRemove = await context.Transactions
             .Where(t => t.Account.UserId == userId
                         && t.IsImported
+                        && (!pendingOnly || t.IsPending)
                         && t.PlaidAccountId != null
                         && plaidAccountIds.Contains(t.PlaidAccountId))
             .ToListAsync();

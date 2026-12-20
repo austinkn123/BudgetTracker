@@ -583,6 +583,33 @@ public class TransactionAccessorTests : IDisposable
         Assert.Equal(1, await _context.Transactions.CountAsync());
     }
 
+    // ── DeletePendingImportedByPlaidAccountIdsAsync (QA L4) ─────────────────
+
+    [Fact]
+    public async Task DeletePendingImported_RemovesOnlyPendingImportedRowsFromThoseAccounts()
+    {
+        await SeedAsync(
+            Imported(Row(1, plaidId: "p1", plaidAccountId: "chk", pending: true)),
+            Imported(Row(2, plaidId: "p2", plaidAccountId: "chk")),                    // posted: kept
+            Imported(Row(3, plaidId: "p3", plaidAccountId: "other-bank", pending: true)),
+            Row(4, plaidAccountId: "chk", pending: true),                             // manual: kept
+            Imported(Row(5, accountId: 3, plaidId: "p5", plaidAccountId: "chk", pending: true))); // another user's
+
+        var deleted = await BuildSut().DeletePendingImportedByPlaidAccountIdsAsync(UserId, ["chk", "card"]);
+
+        Assert.Equal(1, deleted);
+        Assert.Equal([2, 3, 4, 5], await _context.Transactions.AsNoTracking().Select(t => t.Id).OrderBy(id => id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task DeletePendingImported_NoAccountIds_DeletesNothing()
+    {
+        await SeedAsync(Imported(Row(1, plaidId: "p1", plaidAccountId: "chk", pending: true)));
+
+        Assert.Equal(0, await BuildSut().DeletePendingImportedByPlaidAccountIdsAsync(UserId, []));
+        Assert.Equal(1, await _context.Transactions.CountAsync());
+    }
+
     private static Transaction Imported(Transaction row)
     {
         row.IsImported = true;

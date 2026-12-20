@@ -152,6 +152,8 @@ describe('LinkedAccountsSection', () => {
     const remove = within(dialog).getByRole('radio', { name: /Delete all imported transactions/ });
     expect(keep).toBeChecked();
     expect(remove).not.toBeChecked();
+    // QA L4: the server drops the bank's pending rows, which could never settle; the choice says so.
+    expect(dialog).toHaveTextContent('Pending ones are removed, since they can no longer settle.');
 
     await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
 

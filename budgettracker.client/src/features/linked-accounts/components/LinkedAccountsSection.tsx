@@ -177,7 +177,7 @@ const LinkedAccountsSection = () => {
             checked={!deleteTransactions}
             onSelect={() => setDeleteTransactions(false)}
             label="Keep imported transactions"
-            hint="They stay in your history; nothing new syncs."
+            hint="Posted ones stay in your history. Pending ones are removed, since they can no longer settle."
           />
           <DisconnectChoice
             checked={deleteTransactions}

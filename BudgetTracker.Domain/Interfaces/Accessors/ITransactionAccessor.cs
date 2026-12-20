@@ -148,4 +148,14 @@ public interface ITransactionAccessor
     /// <param name="plaidAccountIds">Plaid's account ids for the bank being removed.</param>
     /// <returns>How many transactions were deleted.</returns>
     Task<int> DeleteImportedByPlaidAccountIdsAsync(int userId, IReadOnlyCollection<string> plaidAccountIds);
+
+    /// <summary>
+    /// Deletes the user's pending Plaid-imported transactions from the given Plaid accounts (disconnect and keep): with
+    /// the bank gone they can never settle, so they would stay pending, and count as spending, forever. Posted and manual
+    /// rows are kept.
+    /// </summary>
+    /// <param name="userId">The owning user.</param>
+    /// <param name="plaidAccountIds">Plaid's account ids for the bank being removed.</param>
+    /// <returns>How many transactions were deleted.</returns>
+    Task<int> DeletePendingImportedByPlaidAccountIdsAsync(int userId, IReadOnlyCollection<string> plaidAccountIds);
 }
