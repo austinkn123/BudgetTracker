@@ -156,6 +156,22 @@ describe('buildDraft', () => {
   });
 });
 
+describe('a saved "Other / not sorted yet" line', () => {
+  it('comes back under its own name with the bank\'s unsorted average, and unsorted spending is not offered twice', () => {
+    const withOther = plan();
+    withOther.entries = [
+      ...withOther.entries,
+      entry({ id: 5, categoryId: null, bucket: 'Buffer', amount: 90, sortOrder: 4 }),
+    ];
+
+    const draft = buildDraft(withOther, MAP, CATEGORIES);
+
+    expect(draft.everyday.filter((i) => i.categoryId === null).map((i) => [i.name, i.amount, i.bankMonthly, i.on])).toEqual([
+      [OTHER_NAME, 90, 300, true],
+    ]);
+  });
+});
+
 describe('unsorted spending and paybacks', () => {
   it('keeps unsorted spending in a new draft even when it is under the usual minimum', () => {
     // Zelle paybacks can bring the unsorted line down to a few dollars; dropping it would overstate what is left.

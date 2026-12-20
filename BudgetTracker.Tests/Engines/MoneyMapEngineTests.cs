@@ -33,7 +33,7 @@ public class MoneyMapEngineTests
         Payee = payee
     };
 
-    private static BudgetPlanEntry Line(int categoryId, decimal amount, string cadence = "Monthly", string bucket = "Core", string lineType = "Expense", int sort = 0) => new()
+    private static BudgetPlanEntry Line(int? categoryId, decimal amount, string cadence = "Monthly", string bucket = "Core", string lineType = "Expense", int sort = 0) => new()
     {
         CategoryId = categoryId,
         LineType = lineType,
@@ -85,6 +85,32 @@ public class MoneyMapEngineTests
             },
             shopping => Assert.Equal(("Shopping", null, 0m, 20m), (shopping.Name, shopping.Bucket, shopping.PlanMonthly, shopping.ActualMonthly)),
             uncategorized => Assert.Equal((null, "Uncategorized", 10m), (uncategorized.CategoryId, uncategorized.Name, uncategorized.ActualMonthly)));
+    }
+
+    [Fact]
+    public void Should_ShowAPlanLineWithNoCategory_AgainstUnsortedSpending()
+    {
+        // QA M4: the guide saves "Other / not sorted yet" with no category. The map dropped it, so its $90 was in the
+        // plan card's total but not in the plan table's or Home's, and unsorted spending read as unplanned.
+        var plan = Plan(Line(2, 425m, sort: 0), Line(null, 90m, bucket: "Buffer", sort: 1));
+        var rows = new[] { Row(null, -120m, new DateTime(2026, 6, 1), payee: "ATM") };
+
+        var map = Build(plan, rows);
+
+        Assert.Collection(map.Lines,
+            groceries => Assert.Equal(("Groceries", 425m), (groceries.Name, groceries.PlanMonthly)),
+            other => Assert.Equal(
+                (null, "Other / not sorted yet", "Buffer", 90m, 10m),
+                (other.CategoryId, other.Name, other.Bucket, other.PlanMonthly, other.ActualMonthly)));
+    }
+
+    [Fact]
+    public void Should_KeepAPlanLineWithNoCategory_When_NothingIsUnsorted()
+    {
+        var map = Build(Plan(Line(null, 90m, bucket: "Buffer")), []);
+
+        var other = Assert.Single(map.Lines);
+        Assert.Equal((null, 90m, 0m), (other.CategoryId, other.PlanMonthly, other.ActualMonthly));
     }
 
     [Fact]

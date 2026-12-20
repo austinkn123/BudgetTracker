@@ -6,6 +6,7 @@ import type { TableColumn } from '../../../shared/components/ui';
 import { cn } from '../../../shared/utils/cn';
 import type { BudgetPlan, BudgetPlanEntry } from '../../../shared/types/api';
 import { currencyPrecise } from '../../../shared/utils/format';
+import { UNSORTED_LINE_NAME } from '../../../shared/constants/plan';
 
 type BudgetPlanCardProps = {
   plan: BudgetPlan;
@@ -93,7 +94,7 @@ const BudgetPlanCard = ({
         key: 'categoryId',
         header: 'Category',
         render: (entry) =>
-          entry.categoryId ? (categoryNameById.get(entry.categoryId) ?? 'Unknown') : '-',
+          entry.categoryId ? (categoryNameById.get(entry.categoryId) ?? 'Unknown') : UNSORTED_LINE_NAME,
       },
       {
         key: 'lineType',

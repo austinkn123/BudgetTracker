@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 import { z } from 'zod';
 import type { BudgetPlan, BudgetPlanEntry, Category, MoneyMap } from '../../../shared/types/api';
 import { USER_STORAGE_KEYS } from '../../../shared/utils/userStorage';
+import { UNSORTED_LINE_NAME } from '../../../shared/constants/plan';
 
 /**
  * The step-by-step budget builder's draft: the active plan's expense lines sorted into three plain-language steps, each
@@ -46,7 +47,7 @@ const MIN_SUGGESTION = 25;
 const NEW_PLAN_NAME = 'My budget';
 
 /** The line for spending that has no category yet. */
-export const OTHER_NAME = 'Other / not sorted yet';
+export const OTHER_NAME = UNSORTED_LINE_NAME;
 
 /**
  * Plaid categories that are must-pay monthly bills, for a first draft built from the bank alone.
@@ -68,8 +69,8 @@ const suggest = (bankMonthly: number, step: StepKey) => roundTo10(step === 'year
 const stepOf = (entry: BudgetPlanEntry): StepKey =>
   entry.cadence === 'Annual' ? 'yearly' : entry.bucket === 'Core' ? 'bills' : 'everyday';
 
-const bankByCategory = (map: MoneyMap) =>
-  new Map(map.lines.flatMap((l) => (l.categoryId === null ? [] : [[l.categoryId, l.actualMonthly] as const])));
+/** Each line's monthly average by category; null is unsorted spending, which a line with no category plans for. */
+const bankByCategory = (map: MoneyMap) => new Map(map.lines.map((l) => [l.categoryId, l.actualMonthly] as const));
 
 /** The plan the builder edits: the newest active one, as the money map measures against, else the newest of any. */
 export const pickPlan = (plans: BudgetPlan[]) => {
@@ -87,10 +88,10 @@ export const buildDraft = (plan: BudgetPlan | null, map: MoneyMap, categories: C
     draft[stepOf(entry)].push({
       key: `entry-${entry.id}`,
       categoryId: entry.categoryId ?? null,
-      name: entry.categoryId ? (names.get(entry.categoryId) ?? 'Other') : 'Other',
+      name: entry.categoryId ? (names.get(entry.categoryId) ?? 'Other') : OTHER_NAME,
       amount: entry.amount,
       on: true,
-      bankMonthly: entry.categoryId ? (bank.get(entry.categoryId) ?? 0) : 0,
+      bankMonthly: bank.get(entry.categoryId ?? null) ?? 0,
       entry,
     });
   }

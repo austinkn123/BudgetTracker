@@ -19,6 +19,10 @@ public class MoneyMapEngine : IMoneyMapEngine
     private const int BiweeklyDays = 14;
     private const int RecentPaychecks = 6;
     private const string ExtraPaycheckLabel = "Extra paycheck";
+    private const string Uncategorized = "Uncategorized";
+
+    /// <summary>A plan line with no category: the budget guide's line for spending that isn't sorted yet.</summary>
+    private const string UnsortedPlanLine = "Other / not sorted yet";
 
     // A payment is the bill itself, not a fee or top-up, when it is at least this share of the plan's yearly amount.
     private const decimal BillShareOfAnnual = 0.25m;
@@ -130,19 +134,23 @@ public class MoneyMapEngine : IMoneyMapEngine
     private static BudgetPlan? EffectivePlan(IEnumerable<BudgetPlan> plans, DateTime today) =>
         plans.Where(p => p.IsActive && p.PlanMonth <= today).OrderByDescending(p => p.PlanMonth).FirstOrDefault();
 
-    /// <summary>Plan lines in plan order, then unplanned spend largest first. A category in several plan lines is one line.</summary>
+    /// <summary>
+    /// Plan lines in plan order, then unplanned spend largest first. A category in several plan lines is one line. A plan
+    /// line with no category is the plan for unsorted spending, so it is measured against that (QA M4: it was dropped,
+    /// leaving its amount out of every total built from these lines).
+    /// </summary>
     private static List<MoneyMapLine> BuildLines(BudgetPlan? plan, List<Transaction> spend, Dictionary<int, string> names, decimal months)
     {
         var rowsByCategory = spend.ToLookup(t => t.CategoryId);
         var planned = (plan?.Entries ?? [])
-            .Where(e => e.LineType == Expense && e.CategoryId is not null)
+            .Where(e => e.LineType == Expense)
             .OrderBy(e => e.SortOrder)
-            .GroupBy(e => e.CategoryId!.Value)
+            .GroupBy(e => e.CategoryId)
             .Select(g =>
             {
                 var first = g.First();
                 var rows = rowsByCategory[g.Key].ToList();
-                return new MoneyMapLine(g.Key, NameOf(g.Key, names), first.Bucket, first.Cadence,
+                return new MoneyMapLine(g.Key, g.Key is int id ? NameOf(id, names) : UnsortedPlanLine, first.Bucket, first.Cadence,
                     g.Sum(e => e.MonthlyEquivalent), Average(rows, months), TopPayees(rows), first.Notes);
             })
             .ToList();
@@ -150,7 +158,7 @@ public class MoneyMapEngine : IMoneyMapEngine
         var plannedIds = planned.Select(l => l.CategoryId).ToHashSet();
         var unplanned = rowsByCategory
             .Where(g => !plannedIds.Contains(g.Key))
-            .Select(g => new MoneyMapLine(g.Key, g.Key is int id ? NameOf(id, names) : "Uncategorized", null, null, 0m,
+            .Select(g => new MoneyMapLine(g.Key, g.Key is int id ? NameOf(id, names) : Uncategorized, null, null, 0m,
                 Average(g.ToList(), months), TopPayees(g.ToList()), null))
             .Where(l => l.ActualMonthly > 0)
             .OrderByDescending(l => l.ActualMonthly);

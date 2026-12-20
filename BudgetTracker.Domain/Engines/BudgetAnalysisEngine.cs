@@ -40,6 +40,8 @@ public class BudgetAnalysisEngine : IBudgetAnalysisEngine
         var billedByCategory = new Dictionary<int, decimal>();
         var coreMonthlyByCategory = new Dictionary<int, decimal>();
         decimal plannedTotal = 0, plannedCore = 0, plannedBuffer = 0;
+        // A line with no category (the guide's "Other / not sorted yet") is the plan for uncategorized spending.
+        decimal plannedUncategorized = 0;
         foreach (var line in plan.Entries)
         {
             if (line.LineType != Expense) continue;
@@ -47,6 +49,7 @@ public class BudgetAnalysisEngine : IBudgetAnalysisEngine
             plannedTotal += line.MonthlyEquivalent;
             if (line.Bucket == CoreBucket) plannedCore += line.MonthlyEquivalent;
             else plannedBuffer += line.MonthlyEquivalent;
+            if (line.CategoryId is null) plannedUncategorized += line.MonthlyEquivalent;
 
             if (line.CategoryId is int categoryId)
             {
@@ -78,11 +81,12 @@ public class BudgetAnalysisEngine : IBudgetAnalysisEngine
 
         var categoryIds = new HashSet<int?>(actualByCategory.Select(g => g.Key));
         foreach (var id in plannedByCategory.Keys) categoryIds.Add(id);
+        if (plannedUncategorized > 0) categoryIds.Add(null);
 
         var byCategory = categoryIds
             .Select(id => new CategoryPerformance(
                 id,
-                id is int planned ? plannedByCategory.GetValueOrDefault(planned) : 0m,
+                id is int planned ? plannedByCategory.GetValueOrDefault(planned) : plannedUncategorized,
                 actualByCategory[id].Sum(t => -t.Amount)))
             .ToList();
 

@@ -107,7 +107,7 @@ const PlanGroupedView = ({
           ) : (
             <ul>
               {bucket.categories.map((category) => (
-                <CategoryRow key={category.categoryId} category={category} {...rowProps} />
+                <CategoryRow key={category.categoryId ?? 'unsorted'} category={category} {...rowProps} />
               ))}
             </ul>
           )}

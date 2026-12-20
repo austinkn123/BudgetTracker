@@ -123,6 +123,25 @@ describe('groupByPlan', () => {
     expect(buffer.actual).toBe(0);
   });
 
+  // QA M4: the budget guide saves "Other / not sorted yet" with no category. Leaving it out made Core + Buffer
+  // planned here $90 short of the month's planned total in the header.
+  it('measures a plan line with no category against uncategorised spend, in its bucket', () => {
+    const other = entry({ id: 2, categoryId: null, bucket: 'Buffer', amount: 90, monthlyEquivalent: 90 });
+    const result = groupByPlan(
+      [txn({ id: 1, categoryId: null, amount: -30 }), txn({ id: 2, categoryId: null, amount: -20 })],
+      plan([entry(), other]),
+      names,
+    );
+
+    const buffer = result.buckets.find((b) => b.bucket === 'Buffer')!;
+    expect(buffer.categories).toEqual([
+      { categoryId: null, name: 'Other / not sorted yet', planned: 90, actual: 50, overBy: -40, transactions: [] },
+    ]);
+    expect(buffer.planned).toBe(90);
+    // The transactions themselves stay pinned as work to do.
+    expect(result.uncategorized!.transactions).toHaveLength(2);
+  });
+
   it('is null for uncategorised when there is none', () => {
     const result = groupByPlan([txn()], plan([entry()]), names);
     expect(result.uncategorized).toBeNull();

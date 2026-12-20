@@ -1,3 +1,4 @@
+import { UNSORTED_LINE_NAME } from '../../../shared/constants/plan';
 import type {
   BudgetPlan,
   BudgetPlanEntry,
@@ -117,6 +118,27 @@ export const groupByPlan = (
     });
   }
 
+  const uncategorizedActual = netSpend(uncategorizedTransactions);
+
+  // A plan line with no category (the guide's "Other / not sorted yet") is the plan for uncategorised spend, so it sits
+  // in its bucket measured against that. Its transactions stay pinned above as work to do (QA M4).
+  const unsortedLines = (plan?.entries ?? []).filter((e) => e.lineType === 'Expense' && e.categoryId == null);
+  for (const bucket of ['Core', 'Buffer'] as const) {
+    const planned = unsortedLines
+      .filter((e) => (e.bucket === 'Core' ? 'Core' : 'Buffer') === bucket)
+      .reduce((sum, e) => sum + e.monthlyEquivalent, 0);
+    if (planned <= 0) continue;
+    groups.push({
+      categoryId: null,
+      name: UNSORTED_LINE_NAME,
+      planned,
+      actual: uncategorizedActual,
+      overBy: uncategorizedActual - planned,
+      transactions: [],
+      bucket,
+    });
+  }
+
   const buckets: BucketGroup[] = (['Core', 'Buffer'] as const).map((bucket) => {
     const categories = groups
       .filter((g) => g.bucket === bucket)
@@ -138,8 +160,6 @@ export const groupByPlan = (
       categories,
     };
   });
-
-  const uncategorizedActual = netSpend(uncategorizedTransactions);
 
   return {
     uncategorized:

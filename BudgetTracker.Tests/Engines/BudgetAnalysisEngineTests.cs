@@ -306,6 +306,27 @@ public class BudgetAnalysisEngineTests
     }
 
     [Fact]
+    public void Should_PlanUncategorizedSpending_When_APlanLineHasNoCategory()
+    {
+        // QA M4: the guide's "Other / not sorted yet" line has no category; it is the plan for unsorted spending.
+        var result = _sut.AnalyzeMonth(
+            [Expense(1, -35m, MidJune, categoryId: null)],
+            Plan(ExpenseLine(1, 100m), ExpenseLine(null, 90m, "Buffer")), MidJune);
+
+        var unsorted = Assert.Single(result.ByCategory, c => c.CategoryId is null);
+        Assert.Equal((90m, 35m), (unsorted.Planned, unsorted.Actual));
+    }
+
+    [Fact]
+    public void Should_ListAPlanLineWithNoCategory_When_NothingIsUnsorted()
+    {
+        var result = _sut.AnalyzeMonth([], Plan(ExpenseLine(null, 90m, "Buffer")), MidJune);
+
+        var unsorted = Assert.Single(result.ByCategory);
+        Assert.Equal((null, 90m, 0m), (unsorted.CategoryId, unsorted.Planned, unsorted.Actual));
+    }
+
+    [Fact]
     public void Buckets_AlwaysReturnsCoreAndBufferEvenWhenEmpty()
     {
         var result = _sut.AnalyzeMonth([], Plan(), MidJune);
