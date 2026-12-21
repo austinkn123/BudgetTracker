@@ -1,7 +1,5 @@
 using BudgetTracker.Domain.Data;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
-using Microsoft.AspNetCore.DataProtection.KeyManagement;
 
 namespace BudgetTracker.Server.Utilities.DataProtection;
 
@@ -20,24 +18,12 @@ public static class DataProtectionKeyRing
     /// <summary>Part of every key's purpose chain: changing it invalidates every stored token.</summary>
     public const string ApplicationName = "BudgetTracker";
 
-    /// <summary>
-    /// Persists the key ring to SSM, with the database kept as a read fallback that is copied over and mirrored
-    /// (<see cref="MigratingXmlRepository"/>), when <see cref="SsmPathKey"/> is set; otherwise to the database.
-    /// </summary>
+    /// <summary>Persists the key ring to SSM alone when <see cref="SsmPathKey"/> is set; otherwise to the database.</summary>
     public static IDataProtectionBuilder PersistKeyRing(this IDataProtectionBuilder builder, IConfiguration configuration)
     {
         var ssmPath = configuration[SsmPathKey];
-        if (string.IsNullOrWhiteSpace(ssmPath))
-            return builder.PersistKeysToDbContext<BudgetTrackerDbContext>();
-
-        // The library sets KeyManagementOptions.XmlRepository to its (internal) SSM repository; wrap it afterwards.
-        builder.PersistKeysToAWSSystemsManager(ssmPath);
-        builder.Services.AddOptions<KeyManagementOptions>()
-            .PostConfigure<IServiceProvider>((options, services) =>
-                options.XmlRepository = new MigratingXmlRepository(
-                    options.XmlRepository ?? throw new InvalidOperationException("The SSM key repository was not configured."),
-                    new EntityFrameworkCoreXmlRepository<BudgetTrackerDbContext>(services, services.GetRequiredService<ILoggerFactory>()),
-                    services.GetRequiredService<ILogger<MigratingXmlRepository>>()));
-        return builder;
+        return string.IsNullOrWhiteSpace(ssmPath)
+            ? builder.PersistKeysToDbContext<BudgetTrackerDbContext>()
+            : builder.PersistKeysToAWSSystemsManager(ssmPath);
     }
 }

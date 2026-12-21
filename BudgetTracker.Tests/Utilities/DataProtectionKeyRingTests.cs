@@ -4,7 +4,6 @@ using BudgetTracker.Domain.Accessors;
 using BudgetTracker.Domain.Data;
 using BudgetTracker.Server.Utilities.DataProtection;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -14,9 +13,9 @@ using Moq;
 namespace BudgetTracker.Tests.Utilities;
 
 /// <summary>
-/// The real Data Protection stack moving its key ring from the database to SSM. Each <see cref="ServiceProvider"/> is
-/// one deploy of the app: the database (EF InMemory) and SSM (an in-memory fake) outlive them, as they do in prod.
-/// The hard requirement is that a Plaid token encrypted before the move still decrypts after it.
+/// The real Data Protection stack with its key ring in SSM. Each <see cref="ServiceProvider"/> is one deploy (or cold
+/// start) of the app: the database (EF InMemory) and SSM (an in-memory fake) outlive them, as they do in prod. The hard
+/// requirement is that a token encrypted by an earlier instance still decrypts.
 /// </summary>
 public class DataProtectionKeyRingTests
 {
@@ -26,17 +25,15 @@ public class DataProtectionKeyRingTests
     private readonly string _databaseName = Guid.NewGuid().ToString();
     private readonly InMemoryDatabaseRoot _databaseRoot = new();
     private readonly Dictionary<string, string> _parameters = new(StringComparer.Ordinal);
+    private bool _ssmIsDown;
 
     // ── Deploys ─────────────────────────────────────────────────────────────
 
-    /// <summary>The app before this change: keys in the DataProtectionKeys table.</summary>
-    private ServiceProvider DatabaseOnly() => Build(b => b.PersistKeysToDbContext<BudgetTrackerDbContext>());
+    /// <summary>Local dev, and the app before the keys moved: keys in the DataProtectionKeys table.</summary>
+    private ServiceProvider DatabaseOnly() => Build(b => b.PersistKeyRing(Configuration(null)));
 
-    /// <summary>Stage 1: SSM is the key ring, the database a read fallback that new keys are mirrored to.</summary>
-    private ServiceProvider Stage1() => Build(b => b.PersistKeyRing(Configuration(SsmPath)));
-
-    /// <summary>Stage 2: SSM alone, as the library ships it.</summary>
-    private ServiceProvider SsmOnly() => Build(b => b.PersistKeysToAWSSystemsManager(SsmPath));
+    /// <summary>The app on Lambda: keys in SSM alone.</summary>
+    private ServiceProvider OnLambda() => Build(b => b.PersistKeyRing(Configuration(SsmPath)));
 
     private ServiceProvider Build(Action<IDataProtectionBuilder> persistKeys)
     {
@@ -56,14 +53,6 @@ public class DataProtectionKeyRingTests
     private static IDataProtector PlaidProtector(IServiceProvider services) =>
         services.GetRequiredService<IDataProtectionProvider>().CreateProtector(PlaidItemAccessor.DataProtectionPurpose);
 
-    private string ProtectBeforeTheMove()
-    {
-        using var before = DatabaseOnly();
-        return PlaidProtector(before).Protect(Token);
-    }
-
-    private IEnumerable<string> KeyParameters() => _parameters.Keys.Where(k => k.StartsWith($"{SsmPath}/key-", StringComparison.Ordinal));
-
     private int DatabaseKeyCount()
     {
         using var services = DatabaseOnly();
@@ -74,77 +63,60 @@ public class DataProtectionKeyRingTests
     // ── Tests ───────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Should_DecryptATokenFromBeforeTheMove_When_Stage1IsDeployed()
+    public void Should_DecryptAnEarlierInstancesToken_When_TheKeysAreInSsm()
     {
-        var encrypted = ProtectBeforeTheMove();
-
-        using var stage1 = Stage1();
-
-        Assert.Equal(Token, PlaidProtector(stage1).Unprotect(encrypted));
-    }
-
-    [Fact]
-    public void Should_CopyTheDatabaseKeyToSsm_When_Stage1FirstLoadsTheKeyRing()
-    {
-        ProtectBeforeTheMove();
-
-        using (var stage1 = Stage1())
-            PlaidProtector(stage1).Protect("anything");
-
-        Assert.Single(KeyParameters());
-    }
-
-    [Fact]
-    public void Should_DecryptATokenFromBeforeTheMoveWithSsmAlone_After_Stage1HasRun()
-    {
-        // What stage 2 (removing the database fallback) relies on.
-        var encrypted = ProtectBeforeTheMove();
-        using (var stage1 = Stage1())
-            PlaidProtector(stage1).Unprotect(encrypted);
-
-        using var ssmOnly = SsmOnly();
-
-        Assert.Equal(Token, PlaidProtector(ssmOnly).Unprotect(encrypted));
-    }
-
-    [Fact]
-    public void Should_NotDecryptWithSsmAlone_When_Stage1NeverLoadedTheKeyRing()
-    {
-        // The control for the test above: SSM starts empty, so the copy is what makes it work.
-        var encrypted = ProtectBeforeTheMove();
-
-        using var ssmOnly = SsmOnly();
-
-        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => PlaidProtector(ssmOnly).Unprotect(encrypted));
-    }
-
-    [Fact]
-    public void Should_DecryptATokenFromStage1_When_RolledBackToTheDatabaseOnlyBuild()
-    {
-        ProtectBeforeTheMove();
         string encrypted;
-        Guid newKeyId;
-        using (var stage1 = Stage1())
+        using (var first = OnLambda())
+            encrypted = PlaidProtector(first).Protect(Token);
+
+        using var coldStart = OnLambda();
+
+        Assert.Equal(Token, PlaidProtector(coldStart).Unprotect(encrypted));
+        Assert.StartsWith($"{SsmPath}/key-", Assert.Single(_parameters).Key);
+        Assert.Equal(0, DatabaseKeyCount());
+    }
+
+    [Fact]
+    public void Should_DecryptATokenFromBeforeTheMove_When_ItsKeyWasCopiedToSsm()
+    {
+        string encrypted;
+        using (var before = DatabaseOnly())
         {
-            // The key that stage 1 mints when the current one nears expiry; it becomes the default key.
-            var now = DateTimeOffset.UtcNow;
-            newKeyId = stage1.GetRequiredService<IKeyManager>().CreateNewKey(now, now.AddDays(90)).KeyId;
-            encrypted = PlaidProtector(stage1).Protect(Token);
+            encrypted = PlaidProtector(before).Protect(Token);
+            // What stage 1 of the move did (deploy/README.md, "Data Protection keys").
+            using var scope = before.CreateScope();
+            var key = Assert.Single(scope.ServiceProvider.GetRequiredService<BudgetTrackerDbContext>().DataProtectionKeys);
+            _parameters[$"{SsmPath}/{key.FriendlyName}"] = key.Xml!;
         }
 
-        using var rolledBack = DatabaseOnly();
+        using var onLambda = OnLambda();
 
-        Assert.Contains(rolledBack.GetRequiredService<IKeyManager>().GetAllKeys(), k => k.KeyId == newKeyId);
-        Assert.Equal(Token, PlaidProtector(rolledBack).Unprotect(encrypted));
-        Assert.Equal(2, KeyParameters().Count());
-        Assert.Equal(2, DatabaseKeyCount());
+        Assert.Equal(Token, PlaidProtector(onLambda).Unprotect(encrypted));
+    }
+
+    [Fact]
+    public void Should_FailWithoutMintingAKey_When_SsmCannotBeRead()
+    {
+        // Treating a failed read as an empty ring would mint a new key and make every stored token look lost.
+        string encrypted;
+        using (var first = OnLambda())
+            encrypted = PlaidProtector(first).Protect(Token);
+        _ssmIsDown = true;
+
+        using (var coldStart = OnLambda())
+        {
+            Assert.ThrowsAny<Exception>(() => PlaidProtector(coldStart).Protect(Token));
+            Assert.ThrowsAny<Exception>(() => PlaidProtector(coldStart).Unprotect(encrypted));
+        }
+
+        Assert.Single(_parameters);
     }
 
     [Fact]
     public void Should_KeepKeysInTheDatabase_When_NoSsmPathIsConfigured()
     {
         // Local dev and tests: no AWS credentials needed.
-        using (var local = Build(b => b.PersistKeyRing(Configuration(null))))
+        using (var local = DatabaseOnly())
             PlaidProtector(local).Protect(Token);
 
         Assert.Empty(_parameters);
@@ -159,7 +131,9 @@ public class DataProtectionKeyRingTests
     {
         var ssm = new Mock<IAmazonSimpleSystemsManagement>();
         ssm.Setup(s => s.GetParametersByPathAsync(It.IsAny<GetParametersByPathRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((GetParametersByPathRequest request, CancellationToken _) => new GetParametersByPathResponse
+            .ReturnsAsync((GetParametersByPathRequest request, CancellationToken _) => _ssmIsDown
+                ? throw new AmazonSimpleSystemsManagementException("SSM is down")
+                : new GetParametersByPathResponse
             {
                 Parameters = _parameters
                     .Where(p => p.Key.StartsWith(request.Path, StringComparison.Ordinal) && !p.Key[request.Path.Length..].Contains('/'))

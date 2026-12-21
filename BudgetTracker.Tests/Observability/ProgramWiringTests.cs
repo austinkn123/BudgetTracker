@@ -174,7 +174,7 @@ public class ProgramWiringTests
     }
 
     [Fact]
-    public async Task Should_ReadTheKeyRingFromSsmWithTheDatabaseFallback_When_TheSsmPathIsSet()
+    public async Task Should_KeepTheKeyRingInSsmAlone_When_TheSsmPathIsSet()
     {
         // Lambda sets DataProtection__SsmPath (deploy/template.yaml). The client is replaced, so nothing calls AWS.
         await using var factory = CreateFactory(new Mock<ICurrentUserProvider>().Object, configure: builder =>
@@ -189,7 +189,8 @@ public class ProgramWiringTests
 
         var options = factory.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
 
-        Assert.IsType<MigratingXmlRepository>(options.XmlRepository);
+        // The library's repository is internal, so it is recognised by its assembly.
+        Assert.Equal("Amazon.AspNetCore.DataProtection.SSM", options.XmlRepository!.GetType().Assembly.GetName().Name);
     }
 
     private static WebApplicationFactory<Program> CreateFactory(
