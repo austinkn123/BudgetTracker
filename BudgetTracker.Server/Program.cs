@@ -50,8 +50,8 @@ builder.Services.AddDbContext<BudgetTrackerDbContext>((services, options) =>
         .AddInterceptors(services.GetRequiredService<SlowQueryInterceptor>()));
 
 // Data Protection — PlaidItemAccessor and WebullConnectionAccessor encrypt access tokens at rest with it. Every Lambda
-// instance (and every cold start) shares one key ring: in SSM on Lambda, with the database as a read fallback while the
-// keys move there (deploy/README.md, "Data Protection keys"); in the database locally.
+// instance (and every cold start) shares one key ring: in SSM on Lambda (deploy/README.md, "Data Protection keys"), in
+// the database locally.
 builder.Services.AddDataProtection()
     .PersistKeyRing(builder.Configuration)
     .SetApplicationName(DataProtectionKeyRing.ApplicationName);

@@ -91,7 +91,7 @@ Resources:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}/*
             # The Data Protection key ring (README "Data Protection keys"). PutParameter stores new keys, which the app
-            # mints every 90 days, and copies the old ones out of the database. No DeleteParameter: keys are never removed.
+            # mints every 90 days. No DeleteParameter: keys are never removed.
             - Sid: DataProtectionKeyRing
               Effect: Allow
               Action:
@@ -149,7 +149,7 @@ Resources:
               Resource:
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}
                 - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}/*
-            # The same key ring as the app: the snapshot decrypts Webull tokens, and may mint or copy keys too.
+            # The same key ring as the app: the snapshot decrypts Webull tokens, and may mint keys too.
             - Sid: DataProtectionKeyRing
               Effect: Allow
               Action:
@@ -250,20 +250,6 @@ Resources:
         filter EventId in [3005, 3006]
         | stats count() as runs, avg(State.DurationMs) as avgMs, max(State.DurationMs) as maxMs by EventId, State.Outcome
         | sort runs desc
-
-  DataProtectionKeyRingQuery:
-    Type: AWS::Logs::QueryDefinition
-    Properties:
-      Name: BudgetTracker/Data Protection key ring
-      LogGroupNames:
-        - !Ref BudgetTrackerLogGroup
-      QueryString: |
-        # One line per key ring load while keys move from the database to SSM (deploy/README.md, "Data Protection keys").
-        # DatabaseOnlyCount 0 means SSM holds every key; 5002 names a key whose copy failed (retried on the next load).
-        filter EventId in [5001, 5002, 5003]
-        | fields @timestamp, EventId, State.SsmCount, State.DatabaseCount, State.CopiedCount, State.DatabaseOnlyCount, State.ElementName
-        | sort @timestamp desc
-        | limit 100
 
   # Email alerts (project-docs/observability.md). Single user, so one email per incident is the right volume:
   # each alarm fires on the first occurrence in a 5-minute window and emails again only after recovering.
