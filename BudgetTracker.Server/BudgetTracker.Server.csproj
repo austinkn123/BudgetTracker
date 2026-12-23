@@ -22,8 +22,8 @@
     <PackageReference Include="Amazon.AspNetCore.DataProtection.SSM" Version="4.0.3" />
     <PackageReference Include="Amazon.Extensions.Configuration.SystemsManager" Version="7.1.1" />
     <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" Version="2.2.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!--
       Pinned past GHSA-jhxf-6qff-p2jg (10.0.0 to 10.0.15). Not used directly: Microsoft.IdentityModel.Tokens, through
       JwtBearer, still asks for 10.0.2 as of 8.25.0. Drop the pin once it asks for 10.0.16 or later.
@@ -37,7 +37,7 @@
       self-contained runtime pack's copy, and publish leaves out private packages, so the zip shipped no
       System.Text.Json at all and the function crashed at startup.
     -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" Condition="'$(LambdaCustomRuntime)' != 'true'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" Condition="'$(LambdaCustomRuntime)' != 'true'">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
