@@ -24,7 +24,7 @@ export interface InputProps<TFieldValues extends FieldValues> {
   name: FieldPath<TFieldValues>;
   label: string;
   type?: InputType;
-  /** 'number' coerces on change: empty -> undefined, otherwise Number(value). */
+  /** 'number' coerces on change: empty -> null, otherwise Number(value). */
   valueAs?: InputValueAs;
   /** Static hint. The validation message takes precedence when the field errors. */
   helperText?: string;
@@ -89,7 +89,9 @@ const Input = <TFieldValues extends FieldValues>({
       render={({ field, fieldState }) => {
         const handleChange = (value: string) => {
           if (valueAs === 'number') {
-            field.onChange(value === '' ? undefined : Number(value));
+            // null, not undefined: RHF's Controller renders the field's default for undefined, so a cleared amount would
+            // snap back to the old one.
+            field.onChange(value === '' ? null : Number(value));
             return;
           }
           field.onChange(value);
