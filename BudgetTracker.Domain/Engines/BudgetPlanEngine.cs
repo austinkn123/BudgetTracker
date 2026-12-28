@@ -5,6 +5,9 @@ namespace BudgetTracker.Domain.Engines;
 
 public class BudgetPlanEngine : IBudgetPlanEngine
 {
+    /// <summary>The largest amount a plan holds, the same as the client's. Well inside the numeric(18,2) columns.</summary>
+    private const decimal MaxAmount = 10_000_000m;
+
     private static readonly HashSet<string> ValidLineTypes = ["Income", "Expense"];
     private static readonly HashSet<string> ValidBuckets = ["Core", "Buffer"];
     private static readonly HashSet<string> ValidCadences = ["Monthly", "Annual"];
@@ -25,6 +28,9 @@ public class BudgetPlanEngine : IBudgetPlanEngine
 
         if (budgetPlan.NetIncomeMonthly < 0)
             return "Net income must be zero or greater";
+
+        if (budgetPlan.NetIncomeMonthly > MaxAmount)
+            return "Net income must be 10,000,000 or less";
 
         return ValidateEntries(budgetPlan.Entries);
     }
@@ -77,6 +83,9 @@ public class BudgetPlanEngine : IBudgetPlanEngine
 
             if (entry.Amount < 0)
                 return $"Entry {entryNumber}: amount must be zero or greater";
+
+            if (entry.Amount > MaxAmount)
+                return $"Entry {entryNumber}: amount must be 10,000,000 or less";
 
             if (entry.MonthlyEquivalent < 0)
                 return $"Entry {entryNumber}: monthly equivalent must be zero or greater";

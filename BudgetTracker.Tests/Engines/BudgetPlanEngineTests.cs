@@ -7,6 +7,25 @@ public class BudgetPlanEngineTests
 {
     private readonly BudgetPlanEngine _engine = new();
 
+    [Theory]
+    [InlineData(10_000_000, 10_000_000, null)]
+    [InlineData(10_000_001, 0, "Net income must be 10,000,000 or less")]
+    [InlineData(0, 10_000_001, "Entry 1: amount must be 10,000,000 or less")]
+    public void Should_RejectAmountsTooBigToStore(int income, int amount, string? expected)
+    {
+        // 1e17 used to overflow the column and answer 500.
+        var plan = new BudgetPlan
+        {
+            UserId = 1,
+            Name = "Baseline",
+            PlanMonth = new DateTime(2026, 6, 1),
+            NetIncomeMonthly = income,
+            Entries = [new BudgetPlanEntry { LineType = "Expense", Bucket = "Core", Cadence = "Monthly", Amount = amount, MonthlyEquivalent = amount }]
+        };
+
+        Assert.Equal(expected, _engine.ValidateBudgetPlan(plan));
+    }
+
     [Fact]
     public void Should_ReturnNull_When_NameIsNotTakenForTheMonth()
     {

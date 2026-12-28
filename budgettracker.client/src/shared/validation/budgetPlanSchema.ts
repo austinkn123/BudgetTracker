@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AMOUNT_TOO_BIG, MAX_AMOUNT } from './amountSchema';
 
 export const budgetPlanSchema = z.object({
   name: z
@@ -9,7 +10,10 @@ export const budgetPlanSchema = z.object({
   planMonth: z
     .string()
     .regex(/^\d{4}-\d{2}$/, 'Plan month is required'),
-  netIncomeMonthly: z.number().min(0, 'Net income must be zero or greater'),
+  netIncomeMonthly: z
+    .number({ error: 'Type an amount, like 5000' })
+    .min(0, 'Net income must be zero or greater')
+    .max(MAX_AMOUNT, AMOUNT_TOO_BIG),
   isActive: z.boolean(),
 });
 
