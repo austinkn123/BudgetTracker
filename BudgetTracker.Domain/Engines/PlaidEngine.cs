@@ -123,12 +123,11 @@ public class PlaidEngine : IPlaidEngine
         // A user's Adjustment (filed under a Transfer-typed category) is left alone; an uncategorized one is a savings or
         // investing move the import marked, and still pairs when its other leg is linked.
         // ponytail: such a row that loses its pair reverts to Expense, since the row doesn't keep Plaid's detailed category.
-        var pool = candidates
-            .Where(t => !t.IsPending && (t.TransactionType != Adjustment || t.CategoryId is null) &&
-                        t.PlaidCategoryPrimary is not null && TransferCategorySet.Contains(t.PlaidCategoryPrimary))
-            .ToList();
+        var pool = candidates.Where(t => !t.IsPending && (t.TransactionType != Adjustment || t.CategoryId is null)).ToList();
 
-        var counterpartById = PairLegs(pool.Where(t => t.PlaidAccountId is not null && cashAccountIds.Contains(t.PlaidAccountId)));
+        var counterpartById = PairLegs(pool.Where(t =>
+            t.PlaidCategoryPrimary is not null && TransferCategorySet.Contains(t.PlaidCategoryPrimary) &&
+            t.PlaidAccountId is not null && cashAccountIds.Contains(t.PlaidAccountId)));
 
         var updates = new List<TransferUpdate>();
         foreach (var row in pool.OrderBy(t => t.Id))

@@ -1025,6 +1025,19 @@ public class PlaidEngineTests
     }
 
     [Fact]
+    public void Pair_ATransferPlaidLaterFilesElsewhere_RevertsWithItsPartner()
+    {
+        // Plaid re-filed one leg as rent. It is spending now, and used to stay a Transfer that no figure counted.
+        var updates = Reconcile(
+        [
+            Leg(1, -300m, "chk", 10, plaidCategory: "RENT_AND_UTILITIES", type: "Transfer", transferAccountId: 20),
+            Leg(2, 300m, "sav", 20, plaidCategory: "TRANSFER_IN", type: "Transfer", transferAccountId: 10)
+        ]);
+
+        Assert.Equal([new TransferUpdate(1, "Expense", null), new TransferUpdate(2, "Expense", null)], updates.OrderBy(u => u.TransactionId));
+    }
+
+    [Fact]
     public void Pair_MaximisesThePairCount()
     {
         // Closest-first would pair outflow 2 (day 3) with inflow 3 (day 2) and strand the other two legs;

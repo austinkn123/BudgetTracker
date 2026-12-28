@@ -57,8 +57,8 @@ public interface IPlaidEngine
     /// is deterministic.
     /// </summary>
     /// <param name="candidates">
-    /// Every posted row in <see cref="TransferCategories"/> across the user's whole history, including current Transfer
-    /// legs. Pairing is one oldest-first walk, so a new leg can shift partners arbitrarily far along a run of same-amount
+    /// Every posted row in <see cref="TransferCategories"/> across the user's whole history, and every current Transfer
+    /// leg, also one Plaid has since filed under another category: that one never pairs again, so it reverts. Pairing is one oldest-first walk, so a new leg can shift partners arbitrarily far along a run of same-amount
     /// legs; a partial history can leave a Transfer whose partner was taken.
     /// </param>
     /// <param name="linkedAccounts">The user's linked Plaid accounts; only depository and credit accounts can hold a leg.</param>

@@ -339,8 +339,8 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
             .AsNoTracking()
             .Where(t => t.Account.UserId == userId &&
                         !t.IsPending &&
-                        t.PlaidCategoryPrimary != null &&
-                        categories.Contains(t.PlaidCategoryPrimary))
+                        (t.TransactionType == TransferType ||
+                         (t.PlaidCategoryPrimary != null && categories.Contains(t.PlaidCategoryPrimary))))
             .Select(t => new Transaction
             {
                 Id = t.Id,
@@ -378,17 +378,47 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
     }
 
     /// <inheritdoc />
-    public async Task<(int Inserted, int Updated)> UpsertImportedAsync(int userId, IEnumerable<Transaction> transactions)
+    public Task<(int Inserted, int Updated)> UpsertImportedAsync(int userId, IEnumerable<Transaction> transactions)
     {
-        var incoming = transactions.ToList();
-        if (incoming.Count == 0)
-            return (0, 0);
-
-        var ids = incoming
-            .Select(t => t.PlaidTransactionId)
-            .Where(id => !string.IsNullOrEmpty(id))
-            .Distinct()
+        // Plaid can add a row on one page of a sync and modify it on a later one; the later copy is the current one.
+        var incoming = transactions
+            .Where(t => !string.IsNullOrEmpty(t.PlaidTransactionId))
+            .GroupBy(t => t.PlaidTransactionId)
+            .Select(copies => copies.Last())
             .ToList();
+
+        return incoming.Count == 0
+            ? Task.FromResult((0, 0))
+            : RetryOnOverlapAsync(() => UpsertBatchAsync(userId, incoming));
+    }
+
+    /// <summary>
+    /// Two syncs of one bank can overlap (Plaid's webhook lands while a link or a refresh is still running) and write the
+    /// same rows. The one that saves second re-reads what the first saved and writes once more, instead of failing.
+    /// Any failure leaves the context clean: one request syncs every bank on it, and rows the database refused would
+    /// otherwise fail the next bank's save too.
+    /// </summary>
+    private async Task<T> RetryOnOverlapAsync<T>(Func<Task<T>> write)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await write();
+            }
+            catch (DbUpdateException ex)
+            {
+                context.ChangeTracker.Clear();
+                var overlapped = ex is DbUpdateConcurrencyException || ex.IsUniqueViolationOf(UniqueViolation.PlaidTransactionId);
+                if (!overlapped || attempt == 2)
+                    throw;
+            }
+        }
+    }
+
+    private async Task<(int Inserted, int Updated)> UpsertBatchAsync(int userId, List<Transaction> incoming)
+    {
+        var ids = incoming.Select(t => t.PlaidTransactionId!).ToList();
 
         var existing = await context.Transactions
             .Where(t => t.Account.UserId == userId && t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
@@ -399,10 +429,7 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
 
         foreach (var incomingTxn in incoming)
         {
-            if (incomingTxn.PlaidTransactionId is null)
-                continue;
-
-            if (existing.TryGetValue(incomingTxn.PlaidTransactionId, out var current))
+            if (existing.TryGetValue(incomingTxn.PlaidTransactionId!, out var current))
             {
                 current.Amount = incomingTxn.Amount;
                 current.OccurredAt = incomingTxn.OccurredAt;
@@ -436,12 +463,16 @@ public class TransactionAccessor(BudgetTrackerDbContext context) : ITransactionA
     }
 
     /// <inheritdoc />
-    public async Task<int> DeleteByPlaidTransactionIdsAsync(int userId, IEnumerable<string> plaidTransactionIds)
+    public Task<int> DeleteByPlaidTransactionIdsAsync(int userId, IEnumerable<string> plaidTransactionIds)
     {
         var ids = plaidTransactionIds.Distinct().ToList();
-        if (ids.Count == 0)
-            return 0;
+        return ids.Count == 0
+            ? Task.FromResult(0)
+            : RetryOnOverlapAsync(() => DeleteBatchAsync(userId, ids));
+    }
 
+    private async Task<int> DeleteBatchAsync(int userId, List<string> ids)
+    {
         var toRemove = await context.Transactions
             .Where(t => t.Account.UserId == userId && t.PlaidTransactionId != null && ids.Contains(t.PlaidTransactionId))
             .ToListAsync();
