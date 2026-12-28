@@ -23,9 +23,10 @@ public class CategoryRuleManager(
     {
         var rules = await ruleAccessor.GetByUserIdAsync(userId);
         IReadOnlyList<PayeeCategoryCount> counts = rules.Count == 0 ? [] : await transactionAccessor.GetPayeeCategoryCountsAsync(userId);
+        var matched = engine.CountMatchedByRule(rules, counts);
 
         IReadOnlyList<CategoryRuleView> views = rules
-            .Select(r => new CategoryRuleView(r.Id, r.Pattern, r.MatchType, r.CategoryId, r.Category.Name, engine.CountMatched(r, rules, counts)))
+            .Select(r => new CategoryRuleView(r.Id, r.Pattern, r.MatchType, r.CategoryId, r.Category.Name, matched.GetValueOrDefault(r.Id)))
             .ToList();
         return Result<IReadOnlyList<CategoryRuleView>>.Success(views);
     }
@@ -49,6 +50,9 @@ public class CategoryRuleManager(
     {
         if (await ValidateAsync(rule) is { } error)
             return Result<CategoryRuleCreated>.Failure(error);
+        // ponytail: two creates at once can pass this together and land one over the limit; a soft cap is enough.
+        if (engine.RuleLimitError((await ruleAccessor.GetByUserIdAsync(rule.UserId)).Count) is { } limitError)
+            return Result<CategoryRuleCreated>.Failure(limitError);
 
         int id;
         try

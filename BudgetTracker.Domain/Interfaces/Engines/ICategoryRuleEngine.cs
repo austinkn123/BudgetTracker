@@ -26,8 +26,14 @@ public interface ICategoryRuleEngine
     /// <summary>The payees, out of <paramref name="payees"/>, whose winning rule among <paramref name="allRules"/> is <paramref name="rule"/>.</summary>
     IReadOnlyList<string> PayeesWonBy(CategoryRule rule, IReadOnlyCollection<CategoryRule> allRules, IEnumerable<string> payees);
 
-    /// <summary>Rows already in the rule's category whose payee the rule wins: the "matched" figure shown per rule.</summary>
-    int CountMatched(CategoryRule rule, IReadOnlyCollection<CategoryRule> allRules, IEnumerable<PayeeCategoryCount> counts);
+    /// <summary>
+    /// Per rule id, the rows already in the rule's category whose payee the rule wins: the "matched" figure shown per
+    /// rule. Rules with none are left out. One pass over the payees, so listing rules stays linear in their number.
+    /// </summary>
+    IReadOnlyDictionary<int, int> CountMatchedByRule(IReadOnlyCollection<CategoryRule> rules, IEnumerable<PayeeCategoryCount> counts);
+
+    /// <summary>Why a user with <paramref name="existingCount"/> rules can't add another, or null when they can.</summary>
+    string? RuleLimitError(int existingCount);
 
     /// <summary>Uncategorized rows whose payee the rule wins: what "also apply to existing" would file.</summary>
     int CountUncategorizedWon(CategoryRule rule, IReadOnlyCollection<CategoryRule> allRules, IEnumerable<PayeeCategoryCount> counts);

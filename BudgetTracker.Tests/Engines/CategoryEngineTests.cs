@@ -7,6 +7,13 @@ public class CategoryEngineTests
     private readonly CategoryEngine _engine = new();
 
     [Fact]
+    public void Should_AllowNewCategoriesUpTo200()
+    {
+        Assert.Null(_engine.CategoryLimitError(199));
+        Assert.Equal("You can have up to 200 categories. Delete one to add another.", _engine.CategoryLimitError(200));
+    }
+
+    [Fact]
     public void Should_ReturnNull_When_NameIsNotTaken()
     {
         Assert.Null(_engine.ValidateNameIsUnique("Food", ["Rent", "Travel"]));
