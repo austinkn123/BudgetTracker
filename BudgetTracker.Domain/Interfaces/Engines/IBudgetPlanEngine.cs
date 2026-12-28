@@ -21,6 +21,9 @@ public interface IBudgetPlanEngine
     /// <returns>The same message <see cref="ValidateNameIsUnique"/> returns for a taken name.</returns>
     string DuplicateNameError(string name);
 
+    /// <summary>Why a user with <paramref name="existingCount"/> plans can't add another, or null when they can.</summary>
+    string? PlanLimitError(int existingCount);
+
     /// <summary>
     /// Plans roll forward: PlanMonth is the month a plan takes effect, so the plan governing <paramref name="month"/>
     /// is the newest active plan dated on or before it.

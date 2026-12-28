@@ -21,6 +21,7 @@ public class BudgetPlanManagerTests
     {
         _accessor.Setup(a => a.GetOtherNamesForMonthAsync(It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<int>()))
             .ReturnsAsync([]);
+        _accessor.Setup(a => a.GetByUserIdAsync(It.IsAny<int>())).ReturnsAsync([]);
         _dataVersion.Setup(d => d.BumpAsync(It.IsAny<int>()))
             .Callback<int>(userId => _calls.Add($"bump:{userId}"))
             .ReturnsAsync(true);
@@ -56,6 +57,18 @@ public class BudgetPlanManagerTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal("A budget plan named \"Baseline\" already exists for this month", result.Error);
+        _accessor.Verify(a => a.CreateAsync(It.IsAny<BudgetPlan>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_AtThePlanLimit_ReturnsLimitErrorAndDoesNotPersist()
+    {
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId))
+            .ReturnsAsync(Enumerable.Range(1, 100).Select(i => BuildPlan(i, $"Plan {i}")).ToList());
+
+        var result = await BuildSut().CreateAsync(BuildPlan(), UserId);
+
+        Assert.Equal("You can have up to 100 budget plans. Delete one to add another.", result.Error);
         _accessor.Verify(a => a.CreateAsync(It.IsAny<BudgetPlan>()), Times.Never);
     }
 

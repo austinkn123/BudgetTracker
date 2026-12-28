@@ -8,6 +8,12 @@ public class BudgetPlanEngine : IBudgetPlanEngine
     /// <summary>The largest amount a plan holds, the same as the client's. Well inside the numeric(18,2) columns.</summary>
     private const decimal MaxAmount = 10_000_000m;
 
+    /// <summary>Budget, dashboard and money map loads read every plan with every line, so both are capped.</summary>
+    private const int MaxPlansPerUser = 100;
+
+    /// <summary>Categories stop at 200, so this leaves room for a line per category plus uncategorized ones.</summary>
+    private const int MaxEntriesPerPlan = 300;
+
     private static readonly HashSet<string> ValidLineTypes = ["Income", "Expense"];
     private static readonly HashSet<string> ValidBuckets = ["Core", "Buffer"];
     private static readonly HashSet<string> ValidCadences = ["Monthly", "Annual"];
@@ -31,6 +37,9 @@ public class BudgetPlanEngine : IBudgetPlanEngine
 
         if (budgetPlan.NetIncomeMonthly > MaxAmount)
             return "Net income must be 10,000,000 or less";
+
+        if (budgetPlan.Entries.Count > MaxEntriesPerPlan)
+            return $"A plan can have up to {MaxEntriesPerPlan} lines";
 
         return ValidateEntries(budgetPlan.Entries);
     }
@@ -64,6 +73,10 @@ public class BudgetPlanEngine : IBudgetPlanEngine
 
     /// <inheritdoc />
     public string DuplicateNameError(string name) => $"A budget plan named \"{name}\" already exists for this month";
+
+    /// <inheritdoc />
+    public string? PlanLimitError(int existingCount) =>
+        existingCount >= MaxPlansPerUser ? $"You can have up to {MaxPlansPerUser} budget plans. Delete one to add another." : null;
 
     private static string? ValidateEntries(IEnumerable<BudgetPlanEntry> entries)
     {

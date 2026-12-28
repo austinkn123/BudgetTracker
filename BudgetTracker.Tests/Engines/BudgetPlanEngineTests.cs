@@ -26,6 +26,33 @@ public class BudgetPlanEngineTests
         Assert.Equal(expected, _engine.ValidateBudgetPlan(plan));
     }
 
+    [Theory]
+    [InlineData(300, null)]
+    [InlineData(301, "A plan can have up to 300 lines")]
+    public void Should_AllowUpTo300LinesPerPlan(int lines, string? expected)
+    {
+        // Every Budget, dashboard and money map load reads all plans with all lines.
+        var plan = new BudgetPlan
+        {
+            UserId = 1,
+            Name = "Baseline",
+            PlanMonth = new DateTime(2026, 6, 1),
+            Entries = Enumerable.Range(0, lines)
+                .Select(_ => new BudgetPlanEntry { LineType = "Expense", Bucket = "Core", Cadence = "Monthly" })
+                .ToList()
+        };
+
+        Assert.Equal(expected, _engine.ValidateBudgetPlan(plan));
+    }
+
+    [Theory]
+    [InlineData(99, null)]
+    [InlineData(100, "You can have up to 100 budget plans. Delete one to add another.")]
+    public void Should_AllowNewPlansUpTo100(int existing, string? expected)
+    {
+        Assert.Equal(expected, _engine.PlanLimitError(existing));
+    }
+
     [Fact]
     public void Should_ReturnNull_When_NameIsNotTakenForTheMonth()
     {

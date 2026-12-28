@@ -31,6 +31,10 @@ public class BudgetPlanManager(IBudgetPlanEngine engine, IBudgetPlanAccessor acc
         if (error is not null)
             return Result<int>.Failure(error);
 
+        // ponytail: two creates at once can pass this together and land one over the limit; a soft cap is enough.
+        if (engine.PlanLimitError((await accessor.GetByUserIdAsync(userId)).Count()) is { } limitError)
+            return Result<int>.Failure(limitError);
+
         var otherNames = await accessor.GetOtherNamesForMonthAsync(userId, budgetPlan.PlanMonth, excludeBudgetPlanId: 0);
         var duplicateError = engine.ValidateNameIsUnique(budgetPlan.Name, otherNames);
         if (duplicateError is not null)
