@@ -1133,6 +1133,45 @@ public class PlaidEngineTests
         Assert.Equal("SBUX 1234", _sut.ResolvePayee(withoutMerchant));
     }
 
+    // Payee is varchar(255): one longer payee failed the whole batch, so the bank's cursor never moved and every later
+    // sync failed on the same row. Rules and payee history look up what is stored, so both see the shortened payee.
+    [Fact]
+    public void ResolvePayee_LongerThanTheColumn_IsCutToFit_AndIsWhatTheRowStores()
+    {
+        var dto = BuildPlaidDebit() with { MerchantName = null, Name = new string('x', 400) };
+
+        var payee = _sut.ResolvePayee(dto);
+
+        Assert.Equal(new string('x', 255), payee);
+        Assert.Equal(payee, _sut.MapToBudgetTrackerTransaction(dto, 7).Payee);
+    }
+
+    [Fact]
+    public void ResolvePayee_AtTheColumnLimit_IsUnchanged()
+    {
+        var dto = BuildPlaidDebit() with { MerchantName = new string('x', 255) };
+
+        Assert.Equal(new string('x', 255), _sut.ResolvePayee(dto));
+    }
+
+    [Fact]
+    public void ResolvePayee_CutNeverSplitsAnEmoji()
+    {
+        // Half a surrogate pair is not valid text and Postgres refuses it.
+        var dto = BuildPlaidDebit() with { MerchantName = new string('x', 254) + "\U0001F355 pizza" };
+
+        Assert.Equal(new string('x', 254), _sut.ResolvePayee(dto));
+    }
+
+    [Fact]
+    public void ResolvePayee_DropsNulCharacters()
+    {
+        // Postgres text can't hold U+0000, so one would block the batch the same way.
+        var dto = BuildPlaidDebit() with { MerchantName = "Star\0bucks" };
+
+        Assert.Equal("Starbucks", _sut.ResolvePayee(dto));
+    }
+
     // ── Reconciliation over a sync ──────────────────────────────────────────
 
     private static List<Transaction> Applied(IEnumerable<Transaction> rows, IReadOnlyList<TransferUpdate> updates)

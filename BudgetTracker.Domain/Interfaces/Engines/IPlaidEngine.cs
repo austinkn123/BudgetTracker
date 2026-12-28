@@ -73,7 +73,10 @@ public interface IPlaidEngine
         IEnumerable<PlaidAccount> linkedAccounts,
         IEnumerable<Category> userCategories);
 
-    /// <summary>The payee an imported row gets: Plaid's merchant name, falling back to its raw name.</summary>
+    /// <summary>
+    /// The payee an imported row gets: Plaid's merchant name, falling back to its raw name, cut to what the payee column
+    /// holds so that one long name can't fail the whole sync.
+    /// </summary>
     /// <param name="dto">Plaid's raw transaction record.</param>
     /// <returns>The payee.</returns>
     string ResolvePayee(PlaidTransactionDto dto);

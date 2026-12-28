@@ -19,6 +19,9 @@ public class PlaidEngine : IPlaidEngine
     private const string PlaidIncomeCategory = "INCOME";
     private const int TransferWindowDays = 5;
 
+    // The Transactions.Payee column width.
+    private const int MaxPayeeLength = 255;
+
     // Plaid files card payments and transfers to unlinked accounts (Zelle rent, a car loan) under these too, so the
     // category only nominates candidates; a matching leg on another linked account is what makes it a transfer.
     private static readonly HashSet<string> TransferCategorySet = ["TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS"];
@@ -68,7 +71,20 @@ public class PlaidEngine : IPlaidEngine
         plaidCategoryDetailed is not null && SavingsOrInvestingDetailed.Contains(plaidCategoryDetailed);
 
     private static string PayeeOf(PlaidTransactionDto dto) =>
-        !string.IsNullOrWhiteSpace(dto.MerchantName) ? dto.MerchantName : dto.Name;
+        Fit(!string.IsNullOrWhiteSpace(dto.MerchantName) ? dto.MerchantName : dto.Name, MaxPayeeLength);
+
+    /// <summary>
+    /// Bank text the database accepts: no U+0000 and at most <paramref name="maxLength"/> characters, never ending in half
+    /// of a surrogate pair. One row the database refuses fails its whole sync, on every retry.
+    /// </summary>
+    private static string Fit(string text, int maxLength)
+    {
+        var clean = text.Replace("\0", string.Empty);
+        if (clean.Length <= maxLength)
+            return clean;
+
+        return clean[..(char.IsHighSurrogate(clean[maxLength - 1]) ? maxLength - 1 : maxLength)];
+    }
 
     /// <inheritdoc />
     public string ClassifyTransactionType(string? plaidCategoryPrimary, string? categoryType, string? currentType = null) =>
