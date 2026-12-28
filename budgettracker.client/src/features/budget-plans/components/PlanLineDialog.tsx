@@ -2,12 +2,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo } from 'react';
 import {
+  Alert,
   Checkbox,
   Input,
   Modal,
   ModalActions,
   Select,
 } from '../../../shared/components/ui';
+import { UNSORTED_LINE_NAME } from '../../../shared/constants/plan';
 import type { Category } from '../../../shared/types/api';
 import {
   planLineSchema,
@@ -32,6 +34,8 @@ type PlanLineDialogProps = {
   initialValues: PlanLineFormData;
   categories: Category[];
   isSaving: boolean;
+  /** A save failure, shown inside the dialog because the page's banner sits behind the modal. */
+  error?: string | null;
   onClose: () => void;
   onSave: (values: PlanLineFormData) => Promise<void> | void;
   onDelete?: () => void;
@@ -43,6 +47,7 @@ const PlanLineDialog = ({
   initialValues,
   categories,
   isSaving,
+  error,
   onClose,
   onSave,
   onDelete,
@@ -58,16 +63,25 @@ const PlanLineDialog = ({
     }
   }, [open, initialValues, reset]);
 
+  // Spending categories, plus the line's own: a line can be for income, or its category can have changed type since.
   const categoryOptions = useMemo(
-    () => categories.map((cat) => ({ value: cat.id, label: cat.name })),
-    [categories],
+    () =>
+      categories
+        .filter(
+          (cat) =>
+            cat.categoryType === 'Expense' ||
+            cat.categoryType === 'Both' ||
+            cat.id === initialValues.categoryId,
+        )
+        .map((cat) => ({ value: cat.id, label: cat.name })),
+    [categories, initialValues.categoryId],
   );
 
   const submit = handleSubmit(async (values) => {
     try {
       await onSave(values);
     } catch {
-      // Parent hook handles status messaging.
+      // The parent passes the failure back in as `error`.
     }
   });
 
@@ -88,12 +102,16 @@ const PlanLineDialog = ({
         />
       }
     >
+      {error && <Alert severity="error" message={error} />}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Select
           control={control}
           name="categoryId"
           label="Category"
           options={categoryOptions}
+          // Only the guide makes this line, so it is offered where it is already in use.
+          emptyOptionLabel={initialValues.categoryId === null ? UNSORTED_LINE_NAME : undefined}
           valueAs="number"
           required
         />
