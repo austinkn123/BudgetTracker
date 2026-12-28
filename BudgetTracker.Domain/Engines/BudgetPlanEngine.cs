@@ -110,7 +110,26 @@ public class BudgetPlanEngine : IBudgetPlanEngine
     }
 
     /// <inheritdoc />
-    public int? SelectPlanToActivateOnDelete(IEnumerable<BudgetPlan> plans, int deletingId)
+    public IReadOnlyList<int> SelectPlansToDeactivate(IEnumerable<BudgetPlan> plans, int activateId, DateTime today)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+
+        var list = plans as IReadOnlyCollection<BudgetPlan> ?? plans.ToList();
+        if (list.FirstOrDefault(p => p.Id == activateId) is not { } activating)
+            return [];
+
+        return list
+            .Where(p => p.IsActive && p.Id != activateId &&
+                        (HasStarted(activating, today) ? HasStarted(p, today) : p.PlanMonth == activating.PlanMonth))
+            .Select(p => p.Id)
+            .ToList();
+    }
+
+    /// <summary>Whether the plan takes effect this month or earlier.</summary>
+    private static bool HasStarted(BudgetPlan plan, DateTime today) => plan.PlanMonth <= today;
+
+    /// <inheritdoc />
+    public int? SelectPlanToActivateOnDelete(IEnumerable<BudgetPlan> plans, int deletingId, DateTime today)
     {
         ArgumentNullException.ThrowIfNull(plans);
 
@@ -120,13 +139,13 @@ public class BudgetPlanEngine : IBudgetPlanEngine
             return null;
 
         var others = list.Where(p => p.Id != deletingId).ToList();
-        if (others.Any(p => p.IsActive))
+        if (others.Any(p => p.IsActive && HasStarted(p, today)))
             return null;
 
         return others
-            .OrderByDescending(p => p.PlanMonth)
+            .OrderByDescending(p => HasStarted(p, today))
+            .ThenByDescending(p => p.PlanMonth)
             .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(p => (int?)p.Id)
-            .FirstOrDefault();
+            .FirstOrDefault() is { IsActive: false } next ? next.Id : null;
     }
 }

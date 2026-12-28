@@ -197,10 +197,10 @@ public class BudgetPlanAccessor(BudgetTrackerDbContext context) : IBudgetPlanAcc
     }
 
     /// <inheritdoc />
-    public async Task<bool> ActivateAsync(int id, int userId)
+    public async Task<bool> ActivateAsync(int id, int userId, IReadOnlyCollection<int> deactivateIds)
     {
         var plans = await context.BudgetPlans
-            .Where(bp => bp.UserId == userId)
+            .Where(bp => bp.UserId == userId && (bp.Id == id || deactivateIds.Contains(bp.Id)))
             .ToListAsync();
 
         if (plans.All(bp => bp.Id != id))

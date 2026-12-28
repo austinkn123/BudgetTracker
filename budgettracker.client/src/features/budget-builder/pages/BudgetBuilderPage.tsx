@@ -480,7 +480,7 @@ const BudgetBuilderPage = () => {
   const { data: categories, error: categoriesError } = categoriesQuery;
   const { data: map, error: mapError } = mapQuery;
   const failed = [plansQuery, categoriesQuery, mapQuery].filter((q) => q.isError);
-  const plan = useMemo(() => pickPlan(plans ?? []), [plans]);
+  const plan = useMemo(() => pickPlan(plans ?? [], new Date()), [plans]);
 
   return (
     <div className="mx-auto w-full max-w-xl">

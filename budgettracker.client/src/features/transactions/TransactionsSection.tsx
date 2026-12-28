@@ -27,6 +27,7 @@ import {
   resolveAccountFilter,
   type TransactionStatusFilter,
 } from './utils/transactionFilters';
+import { governingPlan } from '../../shared/utils/planStatus';
 import { groupByPlan } from './utils/planGrouping';
 import { buildTransactionDaySummaries, getTransactionDaySummary } from './utils/transactionGroups';
 
@@ -122,7 +123,7 @@ const TransactionsSection = ({
 
   const feed = useTransactionFeed(feedQuery, { enabled: view === 'list' });
   // Only the Plan view reads these rows: the month header reads the analysis, the counts the
-  // summary, and governingPlan the plans.
+  // summary, and the governing plan the plans.
   const planRows = useTransactions(planQuery, { enabled: view === 'plan' });
   const calendarRows = useTransactions(calendarQuery, { enabled: view === 'calendar' });
   // The payee backlog is every uncategorized row, any date: bounded by its filter, not by time.
@@ -178,24 +179,17 @@ const TransactionsSection = ({
     [categories],
   );
 
-  // The plan governing the month on screen: plans roll forward, so it is the newest active plan
-  // dated on or before it — the same rule BudgetAnalysisManager applies server-side.
-  const governingPlan = useMemo(() => {
-    const candidates = budgetPlans
-      .filter((p) => p.isActive && new Date(p.planMonth) <= monthStart)
-      .sort((a, b) => new Date(b.planMonth).getTime() - new Date(a.planMonth).getTime());
-    return candidates[0] ?? null;
-  }, [budgetPlans, monthStart]);
+  const plan = useMemo(() => governingPlan(budgetPlans, monthStart), [budgetPlans, monthStart]);
 
   const grouping = useMemo(
     () =>
       groupByPlan(
         planTransactions,
-        governingPlan,
+        plan,
         categoryNames,
         analysis?.planMonth?.byCategory,
       ),
-    [planTransactions, governingPlan, categoryNames, analysis],
+    [planTransactions, plan, categoryNames, analysis],
   );
 
   // Counted server-side across the whole ledger rather than the month on screen, so the number

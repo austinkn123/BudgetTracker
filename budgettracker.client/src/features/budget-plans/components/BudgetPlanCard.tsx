@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { format } from 'date-fns';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, Table } from '../../../shared/components/ui';
 import type { TableColumn } from '../../../shared/components/ui';
@@ -7,9 +6,11 @@ import { cn } from '../../../shared/utils/cn';
 import type { BudgetPlan, BudgetPlanEntry } from '../../../shared/types/api';
 import { currencyPrecise } from '../../../shared/utils/format';
 import { UNSORTED_LINE_NAME } from '../../../shared/constants/plan';
+import { planMonthLabel, type PlanStatus } from '../../../shared/utils/planStatus';
 
 type BudgetPlanCardProps = {
   plan: BudgetPlan;
+  status: PlanStatus;
   categoryNameById: Map<number, string>;
   isSwitchingPlan: boolean;
   onAddLine: (planId: number) => void;
@@ -18,6 +19,13 @@ type BudgetPlanCardProps = {
   onEditPlan: (plan: BudgetPlan) => void;
   onDeletePlan: (plan: BudgetPlan) => void;
 };
+
+const STATUS_BADGE = {
+  active: { label: () => 'Active', color: 'success' },
+  upcoming: { label: (plan: BudgetPlan) => `Starts ${planMonthLabel(plan.planMonth)}`, color: 'info' },
+  past: { label: () => 'Past', color: 'neutral' },
+  inactive: { label: () => 'Inactive', color: 'neutral' },
+} as const;
 
 const TILE_ACCENT = {
   success: 'bg-success',
@@ -61,6 +69,7 @@ const SummaryTile = ({
 
 const BudgetPlanCard = ({
   plan,
+  status,
   categoryNameById,
   isSwitchingPlan,
   onAddLine,
@@ -69,12 +78,6 @@ const BudgetPlanCard = ({
   onEditPlan,
   onDeletePlan,
 }: BudgetPlanCardProps) => {
-  const [planYear, planMonth] = plan.planMonth.slice(0, 7).split('-').map(Number);
-  const planMonthLabel =
-    Number.isFinite(planYear) && Number.isFinite(planMonth)
-      ? format(new Date(planYear, planMonth - 1, 1), 'MMMM yyyy')
-      : plan.planMonth;
-
   const monthlyIncome = plan.netIncomeMonthly;
 
   const monthlyExpenses = plan.entries
@@ -134,16 +137,13 @@ const BudgetPlanCard = ({
       title={
         <span className="flex items-center gap-2">
           {plan.name}
-          <Badge
-            label={plan.isActive ? 'Active' : 'Inactive'}
-            color={plan.isActive ? 'success' : 'neutral'}
-          />
+          <Badge label={STATUS_BADGE[status].label(plan)} color={STATUS_BADGE[status].color} />
         </span>
       }
-      subtitle={planMonthLabel}
+      subtitle={planMonthLabel(plan.planMonth)}
       actions={
         <div className="flex flex-row flex-wrap justify-end gap-2">
-          {!plan.isActive && (
+          {(status === 'inactive' || status === 'past') && (
             <Button
               size="sm"
               variant="secondary"

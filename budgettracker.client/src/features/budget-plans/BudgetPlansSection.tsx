@@ -103,6 +103,7 @@ const BudgetPlansSection = ({
             <BudgetPlanCard
               key={plan.id}
               plan={plan}
+              status={planManagement.statusOf(plan)}
               categoryNameById={categoryNameById}
               isSwitchingPlan={planManagement.isSwitchingPlan}
               onAddLine={lineForm.openForAdd}

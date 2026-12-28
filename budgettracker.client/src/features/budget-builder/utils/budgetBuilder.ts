@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { BudgetPlan, BudgetPlanEntry, Category, MoneyMap } from '../../../shared/types/api';
 import { USER_STORAGE_KEYS } from '../../../shared/utils/userStorage';
 import { UNSORTED_LINE_NAME } from '../../../shared/constants/plan';
+import { governingPlan, hasStarted } from '../../../shared/utils/planStatus';
 
 /**
  * The step-by-step budget builder's draft: the active plan's expense lines sorted into three plain-language steps, each
@@ -84,11 +85,16 @@ const stepOf = (entry: BudgetPlanEntry): StepKey =>
 /** Each line's monthly average by category; null is unsorted spending, which a line with no category plans for. */
 const bankByCategory = (map: MoneyMap) => new Map(map.lines.map((l) => [l.categoryId, l.actualMonthly] as const));
 
-/** The plan the builder edits: the newest active one, as the money map measures against, else the newest of any. */
-export const pickPlan = (plans: BudgetPlan[]) => {
-  const newest = [...plans].sort((a, b) => b.planMonth.localeCompare(a.planMonth));
-  return newest.find((p) => p.isActive) ?? newest[0] ?? null;
-};
+/**
+ * The plan the builder edits: the one in force today, as the money map measures against, else the newest that has
+ * started. A plan for a later month is never it, since saving that would leave this month without a budget.
+ */
+export const pickPlan = (plans: BudgetPlan[], today: Date) =>
+  governingPlan(plans, today) ??
+  plans
+    .filter((p) => hasStarted(p.planMonth, today))
+    .sort((a, b) => b.planMonth.localeCompare(a.planMonth))[0] ??
+  null;
 
 export const buildDraft = (plan: BudgetPlan | null, map: MoneyMap, categories: Category[]): Draft => {
   const names = new Map(categories.map((c) => [c.id, c.name]));
