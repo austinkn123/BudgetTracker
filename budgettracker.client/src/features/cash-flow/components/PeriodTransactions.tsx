@@ -92,7 +92,9 @@ const PeriodTransactions = ({
         />
       ) : rows.length === 0 ? (
         <p className="text-sm text-ink-muted">
-          Nothing settled in this period matches your filters.
+          {plaidAccountId !== null || categoryId !== null || search
+            ? 'Nothing settled in this period matches your filters.'
+            : 'No money in or out settled in this period.'}
         </p>
       ) : (
         <ul className="flex flex-col">
