@@ -192,6 +192,41 @@ public class ProgramWiringTests
         Assert.IsType<MigratingXmlRepository>(options.XmlRepository);
     }
 
+    [Fact]
+    public async Task Should_ForbidFraming_When_TheLambdaServesTheResponse()
+    {
+        // Cloudflare's _headers only covers what Cloudflare serves; the Lambda serves /api, /health and the Function URL.
+        await using var factory = CreateFactory(new Mock<ICurrentUserProvider>().Object);
+        using var client = CreateClient(factory);
+
+        var response = await client.GetAsync(ObservabilityExtensions.HealthPath);
+
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    [Theory]
+    [InlineData("/api/no-such-route")]
+    [InlineData("/health/no-such-check")]
+    public async Task Should_Return404NotTheApp_When_AnApiOrHealthPathIsUnknown(string path)
+    {
+        var webRoot = Directory.CreateTempSubdirectory("bt-wwwroot-");
+        await File.WriteAllTextAsync(Path.Combine(webRoot.FullName, "index.html"), "<!doctype html><title>app</title>");
+        try
+        {
+            await using var factory = CreateFactory(new Mock<ICurrentUserProvider>().Object,
+                configure: builder => builder.UseWebRoot(webRoot.FullName));
+            using var client = CreateClient(factory);
+
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/budget")).StatusCode);   // a page still gets the app
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(
         ICurrentUserProvider currentUser, string? originSecret = null, Action<IWebHostBuilder>? configure = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

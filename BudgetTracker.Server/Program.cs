@@ -169,6 +169,15 @@ if (isLambda && Environment.GetEnvironmentVariable("BUDGETTRACKER_ENTRY") == Web
 // First in the pipeline: correlation ID + log scope, exception handler, denied-request logging, and /health.
 app.UseBudgetTrackerObservability();
 
+// Cloudflare's _headers covers what Cloudflare serves. These cover what the Lambda serves: /api, /health and the
+// Function URL itself, which carries its own copy of the SPA.
+app.Use((context, next) =>
+{
+    context.Response.Headers.XFrameOptions = "DENY";
+    context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
+    return next(context);
+});
+
 // Only the Cloudflare Worker may call the Function URL. After observability, so a 403 is still logged and correlated.
 app.UseCloudflareOriginGuard();
 
@@ -242,6 +251,9 @@ apiGroup.MapGroup("/data-version")
     .WithTags("Data Version")
     .MapDataVersionEndpoints();
 
+// An unknown /api or /health path is a miss, not a page: 404, never the SPA.
+app.MapFallback("/api/{**path}", () => Results.NotFound());
+app.MapFallback("/health/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("/index.html");
 
 app.Run();
