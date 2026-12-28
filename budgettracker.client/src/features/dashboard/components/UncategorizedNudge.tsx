@@ -7,9 +7,8 @@ type UncategorizedNudgeProps = {
 };
 
 /**
- * The dashboard's numbers all group by category, so uncategorized rows are invisible to every
- * chart on this page. Nothing used to say so — this points at the work and links straight to
- * the filtered review list.
+ * Uncategorized rows count in the totals, but not toward the budget line they belong to, so every plan-vs-actual figure
+ * is off by them. This points at the work and links straight to the review list.
  */
 const UncategorizedNudge = ({ count }: UncategorizedNudgeProps) => {
   if (count === 0) return null;
@@ -24,7 +23,7 @@ const UncategorizedNudge = ({ count }: UncategorizedNudgeProps) => {
               {count} {count === 1 ? 'transaction needs' : 'transactions need'} a category
             </p>
             <p className="text-sm text-ink-muted">
-              Uncategorized activity is missing from every figure on this page.
+              {count === 1 ? 'It counts in your totals, but not toward the budget line it belongs to.' : 'They count in your totals, but not toward the budget lines they belong to.'}
             </p>
           </div>
         </div>
