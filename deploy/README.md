@@ -361,7 +361,7 @@ stage 2b.
 4. Check that it worked: the "Plaid sync outcomes" saved query shows `Completed` syncs, and `filter EventId = 2009`
    (a token that can't be decrypted) finds nothing since the deploy.
 
-To roll back, redeploy a stage 1 build (`d23881e`), not anything older than stage 1: keys minted after stage 2a exist
+To roll back, redeploy the last stage 1 build (`db8fe5d`), not anything older than stage 1: keys minted after stage 2a exist
 only in SSM.
 
 **Stage 2b (later): drop the table.** After stage 2a has run clean for about a week, an EF migration drops
