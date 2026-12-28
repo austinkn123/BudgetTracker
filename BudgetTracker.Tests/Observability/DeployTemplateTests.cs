@@ -41,7 +41,6 @@ public class DeployTemplateTests
     [InlineData("BudgetTracker/Slow database commands")]
     [InlineData("BudgetTracker/Plaid sync outcomes")]
     [InlineData("BudgetTracker/Webull sync outcomes")]
-    [InlineData("BudgetTracker/Data Protection key ring")]
     public void Should_SaveTheQuery(string name) => Assert.Contains(name, SavedQueries().Keys);
 
     [Fact]
@@ -225,7 +224,7 @@ public class DeployTemplateTests
     [InlineData("WebullCloseSnapshotFunction")]
     public void Should_PointTheFunctionAtTheKeyRingAndLetItReadAndWriteThere(string logicalId)
     {
-        // Both decrypt stored tokens, and either may mint the next key or copy the old ones out of the database.
+        // Both decrypt stored tokens, and either may mint the next key.
         var function = Resource(logicalId);
         var envVar = BudgetTracker.Server.Utilities.DataProtection.DataProtectionKeyRing.SsmPathKey.Replace(":", "__");
         Assert.Contains($"{envVar}: !Ref DataProtectionSsmPath", function);

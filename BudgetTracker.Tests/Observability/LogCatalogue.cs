@@ -15,7 +15,6 @@ internal static partial class LogCatalogue
         (typeof(PlaidLog), LogEvents.PlaidBase),
         (typeof(WebullLog), LogEvents.WebullBase),
         (typeof(DataLog), LogEvents.DataBase),
-        (typeof(DataProtectionLog), LogEvents.DataProtectionBase),
     ];
 
     /// <summary>One log message: where it is declared, its area's base event ID, and its attribute.</summary>
