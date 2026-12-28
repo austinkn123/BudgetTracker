@@ -430,7 +430,68 @@ public class PlaidEngineTests
         Assert.Equal("Chase - Savings", account.Name);
     }
 
-    // ── ResolveBudgetTrackerAccountId ───────────────────────────────────────
+    [Fact]
+    public void Build_NameLongerThanTheColumn_IsCutBeforeTheMask()
+    {
+        // Accounts.Name is varchar(100); a longer built name failed the whole link.
+        var plaidAccount = new PlaidAccountDto("p", new string('n', 120), "4321", "depository", "checking");
+
+        var account = _sut.BuildBudgetTrackerAccount(plaidAccount, "Navy Federal Credit Union", 5);
+
+        Assert.Equal(100, account.Name.Length);
+        Assert.StartsWith("Navy Federal Credit Union - nnn", account.Name);
+        Assert.EndsWith("n (••4321)", account.Name);
+        // The match rebuilds the same name, so the cut account is found again.
+        Assert.Equal(9, _sut.FindBudgetTrackerAccountId(plaidAccount, "Navy Federal Credit Union", [new Account { Id = 9, UserId = 5, Name = account.Name }]));
+    }
+
+    // ── FindBudgetTrackerAccountId: linking a bank ──────────────────────────
+
+    [Theory]
+    [InlineData("Chase - Business Checking")]
+    [InlineData("Chase - Checking")]
+    public void Find_AnotherBanksAccountWithNoMask_IsNotReused(string otherBanksAccount)
+    {
+        // With no mask to tell them apart, a name match alone put Amex's rows under Chase in the ledger and the export.
+        var amex = new PlaidAccountDto("amex-1", "Checking", null, "depository", "checking");
+        var chase = new Account { Id = 1, UserId = 5, Name = otherBanksAccount, AccountType = "depository" };
+
+        Assert.Null(_sut.FindBudgetTrackerAccountId(amex, "Amex", [chase]));
+    }
+
+    [Fact]
+    public void Find_TheSameBanksAccount_IsReusedWhenRelinked()
+    {
+        var plaidAccount = new PlaidAccountDto("new-id", "Checking", "1234", "depository", "checking");
+        var before = new Account { Id = 3, UserId = 5, Name = "CHASE - checking (••1234)", AccountType = "depository" };
+
+        Assert.Equal(3, _sut.FindBudgetTrackerAccountId(plaidAccount, "Chase", [before]));
+    }
+
+    // ── ResolveBudgetTrackerAccountId: syncing a linked bank ────────────────
+
+    [Fact]
+    public void Resolve_PrefersTheAccountOfTheSameBank()
+    {
+        var amex = new PlaidAccountDto("amex-1", "Checking", null, "depository", "checking");
+        Account[] accounts =
+        [
+            new() { Id = 1, UserId = 5, Name = "Chase - Business Checking", AccountType = "depository" },
+            new() { Id = 2, UserId = 5, Name = "Amex - Checking", AccountType = "depository" }
+        ];
+
+        Assert.Equal(2, _sut.ResolveBudgetTrackerAccountId(amex, "Amex", accounts));
+    }
+
+    [Fact]
+    public void Resolve_ABankLinkedIntoAnotherBanksAccount_KeepsUsingIt()
+    {
+        // Linked before the names were told apart, so it has no account of its own. Its rows must still land somewhere.
+        var amex = new PlaidAccountDto("amex-1", "Checking", null, "depository", "checking");
+
+        Assert.Equal(1, _sut.ResolveBudgetTrackerAccountId(
+            amex, "Amex", [new Account { Id = 1, UserId = 5, Name = "Chase - Business Checking", AccountType = "depository" }]));
+    }
 
     [Fact]
     public void Resolve_ReturnsExistingAccountIdWhenNameMatches()
@@ -438,7 +499,7 @@ public class PlaidEngineTests
         var plaidAccount = new PlaidAccountDto("plaid-acct-1", "Plaid Checking", "0000", "depository", "checking");
         var existing = new Account { Id = 99, UserId = 5, Name = "Chase - Plaid Checking (••0000)", AccountType = "depository" };
 
-        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, [existing]);
+        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, "Chase", [existing]);
 
         Assert.Equal(99, result);
     }
@@ -449,7 +510,7 @@ public class PlaidEngineTests
         var plaidAccount = new PlaidAccountDto("plaid-acct-1", "Plaid Checking", "0000", "depository", "checking");
         var unrelated = new Account { Id = 99, UserId = 5, Name = "Cash", AccountType = "depository" };
 
-        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, [unrelated]);
+        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, "Chase", [unrelated]);
 
         Assert.Null(result);
     }
@@ -459,7 +520,7 @@ public class PlaidEngineTests
     {
         var plaidAccount = new PlaidAccountDto("plaid-acct-1", "Plaid Checking", "0000", "depository", "checking");
 
-        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, []);
+        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, "Chase", []);
 
         Assert.Null(result);
     }
@@ -475,7 +536,7 @@ public class PlaidEngineTests
         var builtName = _sut.BuildBudgetTrackerAccount(plaidAccount, "Chase", 5).Name;
         var existing = new Account { Id = 99, UserId = 5, Name = builtName.ToLowerInvariant(), AccountType = "depository" };
 
-        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, [existing]);
+        var result = _sut.ResolveBudgetTrackerAccountId(plaidAccount, "Chase", [existing]);
 
         Assert.Equal(99, result);
     }

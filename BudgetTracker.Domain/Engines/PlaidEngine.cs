@@ -22,6 +22,9 @@ public class PlaidEngine : IPlaidEngine
     // The Transactions.Payee column width.
     private const int MaxPayeeLength = 255;
 
+    // The Accounts.Name column width.
+    private const int MaxAccountNameLength = 100;
+
     // Plaid files card payments and transfers to unlinked accounts (Zelle rent, a car loan) under these too, so the
     // category only nominates candidates; a matching leg on another linked account is what makes it a transfer.
     private static readonly HashSet<string> TransferCategorySet = ["TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS"];
@@ -263,22 +266,23 @@ public class PlaidEngine : IPlaidEngine
     }
 
     /// <inheritdoc />
-    public int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, IEnumerable<Account> userAccounts)
+    public int? FindBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts)
     {
-        var displayName = BuildDisplayName(plaidAccount, institutionName: null);
-        var match = userAccounts.FirstOrDefault(a =>
-            string.Equals(a.Name, displayName, StringComparison.OrdinalIgnoreCase));
+        var displayName = BuildDisplayName(plaidAccount, institutionName);
+        return userAccounts.FirstOrDefault(a => string.Equals(a.Name, displayName, StringComparison.OrdinalIgnoreCase))?.Id;
+    }
 
-        if (match is not null)
-            return match.Id;
+    /// <inheritdoc />
+    public int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts)
+    {
+        var accounts = userAccounts.ToList();
+        if (FindBudgetTrackerAccountId(plaidAccount, institutionName, accounts) is int own)
+            return own;
 
-        // Try fallback: any account name containing both the Plaid name and (if present) the mask suffix.
         var maskSuffix = string.IsNullOrEmpty(plaidAccount.Mask) ? null : $"••{plaidAccount.Mask}";
-        var fallback = userAccounts.FirstOrDefault(a =>
+        return accounts.FirstOrDefault(a =>
             a.Name.Contains(plaidAccount.Name, StringComparison.OrdinalIgnoreCase) &&
-            (maskSuffix is null || a.Name.Contains(maskSuffix, StringComparison.OrdinalIgnoreCase)));
-
-        return fallback?.Id;
+            (maskSuffix is null || a.Name.Contains(maskSuffix, StringComparison.OrdinalIgnoreCase)))?.Id;
     }
 
     /// <inheritdoc />
@@ -309,11 +313,11 @@ public class PlaidEngine : IPlaidEngine
         };
     }
 
-    private static string BuildDisplayName(PlaidAccountDto plaidAccount, string? institutionName)
+    private static string BuildDisplayName(PlaidAccountDto plaidAccount, string institutionName)
     {
         var prefix = string.IsNullOrWhiteSpace(institutionName) ? string.Empty : $"{institutionName} - ";
         var maskSuffix = string.IsNullOrEmpty(plaidAccount.Mask) ? string.Empty : $" (••{plaidAccount.Mask})";
-        return $"{prefix}{plaidAccount.Name}{maskSuffix}";
+        return Fit($"{prefix}{plaidAccount.Name}", MaxAccountNameLength - maskSuffix.Length) + maskSuffix;
     }
 
     public Result<IReadOnlyList<PlaidItem>> SelectItemsDueForSync(IEnumerable<PlaidItem> items, DateTime now, int? staleAfterHours)

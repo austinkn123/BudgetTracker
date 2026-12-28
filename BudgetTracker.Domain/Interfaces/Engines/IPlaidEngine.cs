@@ -113,13 +113,24 @@ public interface IPlaidEngine
         int userId, IEnumerable<string?> plaidCategoryPrimaries, IEnumerable<Category> existingCategories);
 
     /// <summary>
-    /// Resolve which BudgetTracker <see cref="Account"/> should host transactions for a Plaid account.
-    /// Returns the existing account id if a matching one exists for the user, else null (Manager will create one).
+    /// Find the <see cref="Account"/> a Plaid account already has, for linking a bank: the one
+    /// <see cref="BuildBudgetTrackerAccount"/> would build, ignoring case. Another bank's account never matches, however
+    /// alike the names.
     /// </summary>
-    int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, IEnumerable<Account> userAccounts);
+    /// <returns>The account id, or null when there is none and the caller creates it.</returns>
+    int? FindBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts);
+
+    /// <summary>
+    /// Resolve which <see cref="Account"/> hosts a linked Plaid account's synced transactions: its own
+    /// (<see cref="FindBudgetTrackerAccountId"/>), else one whose name contains the Plaid name and mask, which is where a
+    /// bank linked before that rule may have been filed.
+    /// </summary>
+    /// <returns>The account id, or null when nothing matches.</returns>
+    int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts);
 
     /// <summary>
     /// Build the default BudgetTracker <see cref="Account"/> for a newly-linked Plaid account (used when none exists).
+    /// Its name is cut to what the column holds, keeping the mask.
     /// </summary>
     Account BuildBudgetTrackerAccount(PlaidAccountDto plaidAccount, string institutionName, int userId);
 
