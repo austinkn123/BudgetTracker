@@ -516,6 +516,19 @@ public class TransactionAccessorTests : IDisposable
     }
 
     [Fact]
+    public async Task Upsert_TheSameRowTwiceInOneBatch_KeepsOnlyTheLater()
+    {
+        // Plaid can add a row on one page of a sync and modify it on the next. Inserting both broke the unique index, and
+        // since the cursor never moved, every later sync got the same batch and failed too.
+        var result = await BuildSut().UpsertImportedAsync(
+            UserId, [Row(0, amount: -10m, plaidId: "p1", pending: true), Row(0, amount: -12m, plaidId: "p1")]);
+
+        Assert.Equal((1, 0), result);
+        var row = await _context.Transactions.AsNoTracking().SingleAsync();
+        Assert.Equal((-12m, false), (row.Amount, row.IsPending));
+    }
+
+    [Fact]
     public async Task Upsert_NeverChangesAnotherUsersRow()
     {
         await SeedAsync(Row(1, accountId: 3, amount: -10m, plaidId: "p1"));                     // account 3 is someone else's
@@ -674,11 +687,15 @@ public class TransactionAccessorTests : IDisposable
             Row(3, plaidCategory: "TRANSFER_OUT", pending: true),
             Row(4, plaidCategory: "TRANSFER_OUT", type: "Transfer", transferAccountId: 2),
             Row(5, plaidCategory: "FOOD_AND_DRINK"),
-            Row(6, plaidCategory: "TRANSFER_OUT", accountId: 3));
+            Row(6, plaidCategory: "TRANSFER_OUT", accountId: 3),
+            // Paired once, then Plaid filed it elsewhere: it has to come back so that it can revert.
+            Row(7, plaidCategory: "RENT_AND_UTILITIES", type: "Transfer", transferAccountId: 2),
+            Row(8, plaidCategory: null, type: "Transfer", transferAccountId: 2),
+            Row(9, plaidCategory: "RENT_AND_UTILITIES", type: "Transfer", transferAccountId: 1, accountId: 3));
 
         var rows = await BuildSut().GetTransferCandidatesAsync(UserId, ["TRANSFER_IN", "TRANSFER_OUT"]);
 
-        Assert.Equal([1, 2, 4], rows.Select(r => r.Id).Order());
+        Assert.Equal([1, 2, 4, 7, 8], rows.Select(r => r.Id).Order());
     }
 
     [Fact]

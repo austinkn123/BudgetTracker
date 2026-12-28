@@ -10,7 +10,7 @@ import type { InputProps } from './Input';
 
 const schema = z.object({
   name: z.string().min(1, 'Name is required'),
-  amount: z.number({ error: 'Enter an amount' }).positive('Must be positive').optional(),
+  amount: z.number({ error: 'Enter an amount' }).positive('Must be positive').nullish(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -81,6 +81,21 @@ describe('Input', () => {
     await user.type(screen.getByRole('spinbutton', { name: 'Amount' }), '12.5');
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     expect(onSubmit.mock.calls[1][0]).toEqual({ name: 'Rent', amount: 12.5 });
+  });
+
+  it('stays empty when a filled number field is cleared, so a new amount can be typed', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<Harness onSubmit={onSubmit} defaultValues={{ name: 'Rent', amount: 400 }} />);
+    const amount = screen.getByRole('spinbutton', { name: 'Amount' });
+
+    // It used to snap back to 400, and typing 300 then read 400300.
+    await user.clear(amount);
+    expect(amount).toHaveValue(null);
+
+    await user.type(amount, '300');
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(onSubmit).toHaveBeenCalledWith({ name: 'Rent', amount: 300 }, expect.anything());
   });
 
   it('shows a number-field schema error', async () => {

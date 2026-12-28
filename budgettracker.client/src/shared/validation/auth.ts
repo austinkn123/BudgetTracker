@@ -47,6 +47,7 @@ export const resetPasswordSchema = z
   .object({
     code: z
       .string()
+      .trim()
       .min(1, 'Confirmation code is required')
       .regex(/^\d{6}$/, 'Code must be 6 digits'),
     newPassword: passwordSchema,

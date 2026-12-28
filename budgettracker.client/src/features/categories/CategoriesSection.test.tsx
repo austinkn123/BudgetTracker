@@ -142,6 +142,26 @@ describe('CategoriesSection', () => {
     expect(screen.getByRole('dialog', { name: 'Delete category?' })).toBeInTheDocument();
   });
 
+  it("shows the server's reason inside the dialog when the save is refused, and clears it on reopening", async () => {
+    mutations.create.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 400, data: { error: 'A category named "Groceries" already exists' } },
+    });
+    const user = renderSection();
+
+    await user.click(screen.getByRole('button', { name: 'Add category' }));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText(/Name/), 'Groceries');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      'A category named "Groceries" already exists',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Add category' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('averages over the same months as the plan table, not always 12', () => {
     renderSection();
 

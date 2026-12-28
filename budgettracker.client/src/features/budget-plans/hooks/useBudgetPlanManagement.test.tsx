@@ -166,4 +166,46 @@ describe('useBudgetPlanManagement (QA M6)', () => {
     await waitFor(() => expect(result.current.dialogError).toBe('Budget plan not found'));
     expect(result.current.dialogOpen).toBe(true);
   });
+
+  describe('with a plan for a later month', () => {
+    const upcoming = { ...plan(2, true, 'New year'), planMonth: '2999-01-01' };
+
+    it('calls the plan in force active, and the later one upcoming', () => {
+      const { result } = setup([upcoming, plan(1, true, 'Current')]);
+
+      expect(result.current.activePlan?.name).toBe('Current');
+      expect(result.current.statusOf(upcoming)).toBe('upcoming');
+    });
+
+    it('says when a later plan takes over instead of that it is active now', async () => {
+      const { result, status } = setup([plan(1, true), { ...upcoming, isActive: false }]);
+
+      await act(() => result.current.switchActivePlan(2));
+
+      expect(service.activate).toHaveBeenCalledWith(2);
+      expect(status.message).toHaveBeenLastCalledWith('New year takes over in January 2999.');
+    });
+
+    it('activates an edited plan again when its month moved, since another plan may be active there', async () => {
+      const { result } = setup([plan(1, true), upcoming]);
+
+      act(() => result.current.openForEdit(upcoming));
+      expect(result.current.initialValues.isActive).toBe(true);
+      await act(() => result.current.savePlan(values(true, 'New year')));
+
+      expect(service.activate).toHaveBeenCalledWith(2);
+    });
+  });
+
+  it('renames a past plan without making it active or dropping it from its own months', async () => {
+    const past = { ...plan(1, true, 'Autumn'), planMonth: '2026-10-01' };
+    const { result } = setup([plan(2, true), past]);
+
+    act(() => result.current.openForEdit(past));
+    expect(result.current.initialValues.isActive).toBe(false);
+    await act(() => result.current.savePlan({ ...values(false, 'Fall'), planMonth: '2026-10' }));
+
+    expect(service.update).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Fall', isActive: true }));
+    expect(service.activate).not.toHaveBeenCalled();
+  });
 });

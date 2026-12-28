@@ -1,6 +1,7 @@
 using BudgetTracker.Domain.Interfaces.Managers;
 using BudgetTracker.Domain.Interfaces.Utilities;
 using BudgetTracker.Domain.Models;
+using BudgetTracker.Server.Utilities;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BudgetTracker.Server.Endpoints;
@@ -57,9 +58,9 @@ public static class BudgetPlanEndpoints
 
         budgetPlanGroup.MapPut("/{id}", UpdateAsync);
 
-        budgetPlanGroup.MapDelete("/{id}", async (int id, IBudgetPlanManager manager, ICurrentUserProvider currentUser) =>
+        budgetPlanGroup.MapDelete("/{id}", async (int id, IBudgetPlanManager manager, ICurrentUserProvider currentUser, DateTime? today = null) =>
         {
-            var result = await manager.DeleteAsync(id, currentUser.UserId);
+            var result = await manager.DeleteAsync(id, currentUser.UserId, WallClock.Unzoned(today));
             return result.IsSuccess ? Results.NoContent() : Results.NotFound(result.Error);
         });
 
@@ -69,17 +70,20 @@ public static class BudgetPlanEndpoints
     }
 
     /// <summary>
-    /// <c>POST /api/budget-plans/{id}/activate</c> — makes the plan the current user's only active plan in one write,
-    /// so a failure never leaves them with no active plan. 204 on success; 404 with <c>{ error }</c> when the plan
+    /// <c>POST /api/budget-plans/{id}/activate</c> — makes the plan active in place of the ones it replaces, in one write,
+    /// so a failure never leaves the user with no active plan. A plan for a later month leaves the current one active
+    /// until it starts. 204 on success; 404 with <c>{ error }</c> when the plan
     /// does not exist for the user.
     /// </summary>
     /// <param name="id">The plan to activate.</param>
     /// <param name="manager">Budget plan workflow.</param>
     /// <param name="currentUser">The authenticated user.</param>
+    /// <param name="today">The caller's local date (yyyy-MM-dd); used when within a day of UTC, else the UTC date.</param>
     /// <returns>The HTTP result.</returns>
-    public static async Task<IResult> ActivateAsync(int id, IBudgetPlanManager manager, ICurrentUserProvider currentUser)
+    public static async Task<IResult> ActivateAsync(
+        int id, IBudgetPlanManager manager, ICurrentUserProvider currentUser, DateTime? today = null)
     {
-        var result = await manager.ActivateAsync(id, currentUser.UserId);
+        var result = await manager.ActivateAsync(id, currentUser.UserId, WallClock.Unzoned(today));
         return result.IsSuccess ? Results.NoContent() : Results.NotFound(new { error = result.Error });
     }
 

@@ -30,7 +30,11 @@ export const useBudgetPlanForm = (
   const [editingLineId, setEditingLineId] = useState<number | null>(null);
   const [initialValues, setInitialValues] = useState<PlanLineFormData>(emptyForm(defaultCategoryId));
 
+  // Shown inside the dialog, which stays open: the page's banner sits behind the modal.
+  const [dialogError, setDialogError] = useState<string | null>(null);
+
   const openForAdd = useCallback((planId: number) => {
+    setDialogError(null);
     setInitialValues(emptyForm(defaultCategoryId));
     setActivePlanId(planId);
     setEditingLineId(null);
@@ -39,8 +43,9 @@ export const useBudgetPlanForm = (
   }, [defaultCategoryId]);
 
   const openForEdit = useCallback((planId: number, line: BudgetPlanEntry) => {
+    setDialogError(null);
     setInitialValues({
-      categoryId: line.categoryId ?? 0,
+      categoryId: line.categoryId ?? null,
       bucket: line.bucket,
       cadence: line.cadence,
       amount: line.amount,
@@ -60,16 +65,15 @@ export const useBudgetPlanForm = (
   const updateMutation = useMutation({
     mutationFn: async ({ id, payload }: { id: number; payload: BudgetPlan }) =>
       budgetPlanService.update(id, payload),
+    onMutate: () => setDialogError(null),
     onSuccess: async () => {
       await invalidatePlanQueries(queryClient);
       setStatusError(null);
       setStatusMessage('Budget plan updated.');
       closeDialog();
     },
-    onError: (error: Error) => {
-      setStatusMessage(null);
-      setStatusError(errorMessage(error, "Couldn't update the plan line. Please try again."));
-    },
+    onError: (error: Error) =>
+      setDialogError(errorMessage(error, "Couldn't update the plan line. Please try again.")),
   });
 
   const save = useCallback((formData: PlanLineFormData) => {
@@ -147,6 +151,7 @@ export const useBudgetPlanForm = (
   return {
     dialogOpen,
     dialogMode,
+    dialogError,
     initialValues,
     isSaving,
     openForAdd,

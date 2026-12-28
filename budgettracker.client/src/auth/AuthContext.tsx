@@ -141,12 +141,20 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
   };
 
-  const handleSignUp = async (email: string, password: string) => {
+  const handleSignUp = async (email: string, password: string): Promise<'created' | 'unconfirmed'> => {
     try {
       await signUp({ username: email, password, options: { userAttributes: { email } } });
+      return 'created';
     } catch (error) {
       const err = error as Error;
       if (err.name === 'UsernameExistsException') {
+        // An account nobody confirmed (a lost code, or someone else using this email) can't sign in or reset its
+        // password, so send it a new code. Cognito refuses one for a confirmed account.
+        const unconfirmed = await resendSignUpCode({ username: email }).then(
+          () => true,
+          () => false,
+        );
+        if (unconfirmed) return 'unconfirmed';
         throw new Error('An account with this email already exists. Sign in instead.');
       }
       throw new Error(err.message || 'Sign up failed');
@@ -209,6 +217,18 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
   };
 
+  const handleSignOutEverywhere = () => signOut({ global: true });
+
+  // Cognito keeps sessions from before a reset working, so someone already signed in would stay in. Ending them needs
+  // a signed-in user: sign in, sign out everywhere, then sign back in.
+  const handleSignInEndingOtherSessions = async (email: string, password: string): Promise<SignInResult> => {
+    const first = await handleSignIn(email, password);
+    // An authenticator account: the page signs out everywhere once the code is in.
+    if (first.step !== 'done') return first;
+    await handleSignOutEverywhere();
+    return handleSignIn(email, password);
+  };
+
   const handleSignOut = async () => {
     try {
       await signOut();
@@ -232,6 +252,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     resendSignUpCode: handleResendSignUpCode,
     forgotPassword: handleForgotPassword,
     confirmForgotPassword: handleConfirmForgotPassword,
+    signInEndingOtherSessions: handleSignInEndingOtherSessions,
+    signOutEverywhere: handleSignOutEverywhere,
     signOut: handleSignOut,
   };
 

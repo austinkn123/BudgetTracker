@@ -31,6 +31,10 @@ public class BudgetPlanManager(IBudgetPlanEngine engine, IBudgetPlanAccessor acc
         if (error is not null)
             return Result<int>.Failure(error);
 
+        // ponytail: two creates at once can pass this together and land one over the limit; a soft cap is enough.
+        if (engine.PlanLimitError((await accessor.GetByUserIdAsync(userId)).Count()) is { } limitError)
+            return Result<int>.Failure(limitError);
+
         var otherNames = await accessor.GetOtherNamesForMonthAsync(userId, budgetPlan.PlanMonth, excludeBudgetPlanId: 0);
         var duplicateError = engine.ValidateNameIsUnique(budgetPlan.Name, otherNames);
         if (duplicateError is not null)
@@ -89,10 +93,10 @@ public class BudgetPlanManager(IBudgetPlanEngine engine, IBudgetPlanAccessor acc
         return Result<bool>.Success(true);
     }
 
-    public async Task<Result<bool>> DeleteAsync(int id, int userId)
+    public async Task<Result<bool>> DeleteAsync(int id, int userId, DateTime? clientToday = null)
     {
         var plans = await accessor.GetByUserIdAsync(userId);
-        var activateId = engine.SelectPlanToActivateOnDelete(plans, id);
+        var activateId = engine.SelectPlanToActivateOnDelete(plans, id, LocalToday.Resolve(clientToday, DateTime.UtcNow));
 
         var deleted = await accessor.DeleteAsync(id, userId, activateId);
         if (!deleted)
@@ -102,9 +106,12 @@ public class BudgetPlanManager(IBudgetPlanEngine engine, IBudgetPlanAccessor acc
         return Result<bool>.Success(true);
     }
 
-    public async Task<Result<bool>> ActivateAsync(int id, int userId)
+    public async Task<Result<bool>> ActivateAsync(int id, int userId, DateTime? clientToday = null)
     {
-        var activated = await accessor.ActivateAsync(id, userId);
+        var plans = await accessor.GetByUserIdAsync(userId);
+        var deactivateIds = engine.SelectPlansToDeactivate(plans, id, LocalToday.Resolve(clientToday, DateTime.UtcNow));
+
+        var activated = await accessor.ActivateAsync(id, userId, deactivateIds);
         if (!activated)
             return Result<bool>.Failure("Budget plan not found");
 

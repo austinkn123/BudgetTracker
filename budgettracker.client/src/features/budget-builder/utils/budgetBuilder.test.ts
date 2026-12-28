@@ -103,19 +103,30 @@ const MAP = map([
 ]);
 
 describe('pickPlan', () => {
-  it('takes the newest active plan, like the money map does', () => {
+  const today = new Date(2026, 9, 15);
+
+  it('takes the plan in force today, like the money map does', () => {
     const plans = [
       plan({ id: 1, planMonth: '2026-01-01' }),
       plan({ id: 2, planMonth: '2026-09-01' }),
       plan({ id: 3, planMonth: '2026-10-01', isActive: false }),
+      plan({ id: 4, planMonth: '2026-11-01' }),
     ];
-    expect(pickPlan(plans)?.id).toBe(2);
+    expect(pickPlan(plans, today)?.id).toBe(2);
   });
 
-  it('falls back to the newest plan when none is active, and to null when there are none', () => {
-    const plans = [plan({ id: 1, planMonth: '2026-01-01', isActive: false }), plan({ id: 2, planMonth: '2026-03-01', isActive: false })];
-    expect(pickPlan(plans)?.id).toBe(2);
-    expect(pickPlan([])).toBeNull();
+  it('falls back to the newest started plan when none is in force, and to null when there are none', () => {
+    const plans = [
+      plan({ id: 1, planMonth: '2026-01-01', isActive: false }),
+      plan({ id: 2, planMonth: '2026-03-01', isActive: false }),
+      plan({ id: 3, planMonth: '2026-11-01' }),
+    ];
+    expect(pickPlan(plans, today)?.id).toBe(2);
+    expect(pickPlan([], today)).toBeNull();
+  });
+
+  it('starts a new plan rather than edit one for a later month, so this month gets a budget', () => {
+    expect(pickPlan([plan({ id: 1, planMonth: '2026-11-01' })], today)).toBeNull();
   });
 });
 

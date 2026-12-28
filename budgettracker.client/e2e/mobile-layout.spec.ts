@@ -164,6 +164,7 @@ for (const view of ['List', 'Calendar'] as const) {
 for (const { path, name, button } of [
   { path: '/login', name: 'Login', button: /sign in/i },
   { path: '/signup', name: 'Sign up', button: /create account/i },
+  { path: '/forgot', name: 'Forgot password', button: /send reset code/i },
 ]) {
   test(`${name} fits the screen`, async ({ page }, testInfo) => {
     await mockApi(page);

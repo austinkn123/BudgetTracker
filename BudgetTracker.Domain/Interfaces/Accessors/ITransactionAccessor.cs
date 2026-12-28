@@ -117,8 +117,8 @@ public interface ITransactionAccessor
     Task<int> SetCategoryAsync(IReadOnlyDictionary<int, string> transactionTypes, int? categoryId, int userId);
 
     /// <summary>
-    /// Every posted row of the user's carrying one of <paramref name="plaidCategoryPrimaries"/>, Transfer legs included:
-    /// the pool own-account transfer pairing re-pairs from scratch after a sync. Read-only and projected to the columns
+    /// Every posted row of the user's carrying one of <paramref name="plaidCategoryPrimaries"/>, plus every Transfer leg
+    /// whatever its category is now: the pool own-account transfer pairing re-pairs from scratch after a sync. Read-only and projected to the columns
     /// pairing uses (id, accounts, amount, date, Plaid category, pending, type, transfer account, category).
     /// </summary>
     Task<IReadOnlyList<Transaction>> GetTransferCandidatesAsync(int userId, IReadOnlyCollection<string> plaidCategoryPrimaries);
@@ -133,7 +133,8 @@ public interface ITransactionAccessor
     /// Upsert a batch of Plaid-imported transactions, keyed by <see cref="Transaction.PlaidTransactionId"/>.
     /// Inserts new rows; updates merchant/amount/date/pending/type for existing ones, except that a row already paired as
     /// a Transfer keeps its type. Only rows owned by <paramref name="userId"/> are updated: an id already stored for
-    /// another user is never changed, and fails the whole batch on the unique index instead. Returns counts (inserted, updated).
+    /// another user is never changed, and fails the whole batch on the unique index instead. An id repeated in the batch
+    /// keeps its last copy, and rows an overlapping sync saved first are updated. Returns counts (inserted, updated).
     /// </summary>
     Task<(int Inserted, int Updated)> UpsertImportedAsync(int userId, IEnumerable<Transaction> transactions);
 

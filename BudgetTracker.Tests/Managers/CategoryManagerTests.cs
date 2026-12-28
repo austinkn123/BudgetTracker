@@ -20,6 +20,7 @@ public class CategoryManagerTests
     public CategoryManagerTests()
     {
         _accessor.Setup(a => a.GetOtherNamesAsync(It.IsAny<int>(), It.IsAny<int>())).ReturnsAsync([]);
+        _accessor.Setup(a => a.GetByUserIdAsync(It.IsAny<int>())).ReturnsAsync([]);
         _rules.Setup(r => r.GetPatternsForCategoryAsync(It.IsAny<int>(), It.IsAny<int>())).ReturnsAsync([]);
         _dataVersion.Setup(d => d.BumpAsync(It.IsAny<int>()))
             .Callback<int>(userId => _calls.Add($"bump:{userId}"))
@@ -37,6 +38,56 @@ public class CategoryManagerTests
         CategoryType = "Expense",
         PlaidCategoryPrimary = "FOOD_AND_DRINK"
     };
+
+    [Fact]
+    public async Task Create_MappingAnotherCategoryHas_FailsWithoutSaving()
+    {
+        // The unique index used to answer this with a 500.
+        _accessor.Setup(a => a.GetByUserIdAsync(5)).ReturnsAsync([BuildMappedCategory()]);
+
+        var result = await BuildSut().CreateAsync(
+            new Category { UserId = 5, Name = "Snacks", CategoryType = "Expense", PlaidCategoryPrimary = "FOOD_AND_DRINK" });
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("Food (Groceries + Eating Out)", result.Error);
+        _accessor.Verify(a => a.CreateAsync(It.IsAny<Category>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_AtTheLimit_ReturnsLimitErrorAndDoesNotPersist()
+    {
+        _accessor.Setup(a => a.GetOtherNamesAsync(5, 0)).ReturnsAsync(Enumerable.Range(1, 200).Select(i => $"Category {i}").ToList());
+
+        var result = await BuildSut().CreateAsync(new Category { UserId = 5, Name = "Pets", CategoryType = "Expense" });
+
+        Assert.Equal("You can have up to 200 categories. Delete one to add another.", result.Error);
+        _accessor.Verify(a => a.CreateAsync(It.IsAny<Category>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Update_MappingAnotherCategoryHas_FailsWithoutSaving()
+    {
+        var snacks = new Category { Id = 9, UserId = 5, Name = "Snacks", CategoryType = "Expense" };
+        _accessor.Setup(a => a.GetByIdForUserAsync(9, 5)).ReturnsAsync(snacks);
+        _accessor.Setup(a => a.GetByUserIdAsync(5)).ReturnsAsync([BuildMappedCategory(), snacks]);
+
+        var result = await BuildSut().UpdateAsync(
+            new Category { Id = 9, UserId = 5, Name = "Snacks", CategoryType = "Expense", PlaidCategoryPrimary = "FOOD_AND_DRINK" });
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("Food (Groceries + Eating Out)", result.Error);
+        _accessor.Verify(a => a.UpdateAsync(It.IsAny<Category>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Update_KeepingItsOwnMapping_IsNotADuplicate()
+    {
+        _accessor.Setup(a => a.GetByIdForUserAsync(8, 5)).ReturnsAsync(BuildMappedCategory());
+        _accessor.Setup(a => a.GetByUserIdAsync(5)).ReturnsAsync([BuildMappedCategory()]);
+        _accessor.Setup(a => a.UpdateAsync(It.IsAny<Category>())).ReturnsAsync(true);
+
+        Assert.True((await BuildSut().UpdateAsync(BuildMappedCategory())).IsSuccess);
+    }
 
     [Fact]
     public async Task Update_OmittedPlaidMapping_PreservesExistingMapping()

@@ -71,7 +71,8 @@ const Insights = ({ map, cash }: { map: MoneyMap; cash: number | null }) => {
 
   return (
     <div className="grid gap-4 md:grid-cols-3">
-      {biggest && (
+      {/* With no income there is no share to show. */}
+      {biggest && income > 0 && (
         <Insight
           accent="bg-primary"
           figure={`${Math.round((biggest.planMonthly / income) * 100)}%`}
@@ -87,7 +88,7 @@ const Insights = ({ map, cash }: { map: MoneyMap; cash: number | null }) => {
           detail={`${overrun.topPayees.length ? `Mostly ${overrun.topPayees.join(', ')}. ` : ''}Holding it to ${currency.format(overrun.planMonthly)} frees about ${currency.format((overrun.actualMonthly - overrun.planMonthly) * 12)} a year.`}
         />
       ) : (
-        <Insight accent="bg-success" figure="0" headline="lines over plan" detail="Every planned line is within 5% of its plan." />
+        <Insight accent="bg-success" figure="0" headline="lines over plan" detail="No planned line runs more than 5% over its plan." />
       )}
       {cushionMonths !== null && (
         <Insight
@@ -262,7 +263,7 @@ const MoneyMapPage = () => {
           </Card>
         ) : (
           <div className="space-y-6">
-            <PlanVsActual income={normalIncome(map)} plan={split.plan} actual={split.actual} months={map.months} />
+            <PlanVsActual income={normalIncome(map)} plan={split.plan} actual={split.actual} months={averagedMonths(map)} />
             <Insights map={map} cash={cash} />
             <MoneyFlow lines={map.lines} income={normalIncome(map)} />
             <BillsAhead upcoming={map.upcoming} setAside={billsSetAside(map.lines)} today={new Date(map.to)} />

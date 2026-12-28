@@ -221,6 +221,10 @@ describe('useLinkedAccounts', () => {
       await waitFor(() =>
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] }),
       );
+      // Every figure built from them, on Home and Budget too.
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['money-map'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['budget-analysis'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cash-flow'] });
     });
 
     it('clears disconnectingItemId and reports an error when the delete fails', async () => {
@@ -250,6 +254,16 @@ describe('useLinkedAccounts', () => {
       expect(result.current.errorMessage).toBe(ALREADY_LINKED_MESSAGE);
       expect(result.current.isExchanging).toBe(false);
       expect(result.current.lastSync).toBeNull();
+    });
+
+    it('refetches the banks when linking reports an error, since the bank may be saved without its rows', async () => {
+      apiMock.post.mockRejectedValue(new Error('Network Error'));
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+      const { result } = renderLinkedAccounts(queryClient);
+      await act(() => result.current.handleLinkSuccess('public-sandbox-token'));
+
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: PLAID_CONNECTIONS_QUERY_KEY });
     });
 
     it('falls back to a generic message when the server sends no { error }', async () => {

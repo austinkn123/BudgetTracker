@@ -2545,7 +2545,27 @@ public class PlaidManagerTests
         var result = await BuildSut().ExchangePublicTokenAsync(5, "public-token");
 
         Assert.False(result.IsSuccess);
+        Assert.Equal(LinkedButNotSyncedMessage, result.Error);
         Assert.Equal(["add", "bump:5"], _calls);
+    }
+
+    private const string LinkedButNotSyncedMessage =
+        "Your bank is linked, but its transactions didn't load. Select Refresh all in Settings to try again.";
+
+    [Fact]
+    public async Task Exchange_FollowUpSyncThrows_SaysTheBankIsLinkedInsteadOfFailingTheRequest()
+    {
+        // The bank is saved by now, so a 500 would send the person to link it again and be told it's already linked.
+        ArrangeExchangeThatPersists();
+        _plaidAccessor.Setup(a => a.SyncTransactionsAsync("access-token-xyz", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaidSyncResult([], [], [], "cursor-after"));
+        _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
+            .ThrowsAsync(new InvalidOperationException("database down"));
+
+        var result = await BuildSut().ExchangePublicTokenAsync(5, "public-token");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(LinkedButNotSyncedMessage, result.Error);
     }
 
     [Fact]

@@ -57,6 +57,8 @@ public class PlaidManager(
 
     private const string AlreadyLinkedMessage = "This institution is already linked. Disconnect it first if you want to link it again.";
     private const string LinkFailedMessage = "Could not link your bank. Please try again.";
+    private const string LinkedButNotSyncedMessage =
+        "Your bank is linked, but its transactions didn't load. Select Refresh all in Settings to try again.";
     private const string ReconnectMessage = "A bank connection needs to be reconnected. Disconnect it and link it again.";
     private const string LoginRequiredMessage = "A bank needs you to sign in again. Open Settings and click Reconnect.";
     private const string MissingIdentityMessage = "Authenticated user identity is missing";
@@ -279,7 +281,7 @@ public class PlaidManager(
 
             foreach (var plaidAcct in plaidAccounts)
             {
-                var existingId = engine.ResolveBudgetTrackerAccountId(plaidAcct, allAccounts);
+                var existingId = engine.FindBudgetTrackerAccountId(plaidAcct, metadata.InstitutionName, allAccounts);
                 if (existingId is null)
                 {
                     var newAccount = engine.BuildBudgetTrackerAccount(plaidAcct, metadata.InstitutionName, userId);
@@ -320,7 +322,17 @@ public class PlaidManager(
         await dataVersion.BumpAsync(userId);
 
         // Initial sync (~30 days delivered automatically by Plaid via /transactions/sync with null cursor)
-        return await RunSyncAsync(userId, newPlaidItemId, accessToken, cursor: null, accountsLookup: allAccounts, plaidAccountSnapshots: accountSnapshots);
+        // The bank is saved whatever happens here, so a failure has to say that: linking again would only be refused.
+        try
+        {
+            var synced = await RunSyncAsync(userId, newPlaidItemId, accessToken, cursor: null, metadata.InstitutionName, allAccounts, accountSnapshots);
+            return synced.IsSuccess ? synced : Result<PlaidSyncSummary>.Failure(LinkedButNotSyncedMessage);
+        }
+        catch (Exception ex)
+        {
+            logger.OnDemandSyncFailed(ex, newPlaidItemId);
+            return Result<PlaidSyncSummary>.Failure(LinkedButNotSyncedMessage);
+        }
     }
 
     /// <inheritdoc />
@@ -536,7 +548,7 @@ public class PlaidManager(
                 }
 
                 var userAccounts = await accountAccessor.GetByUserIdAsync(item.UserId);
-                await RunSyncAsync(item.UserId, item.Id, accessToken, item.SyncCursor, userAccounts, item.Accounts.ToList());
+                await RunSyncAsync(item.UserId, item.Id, accessToken, item.SyncCursor, item.InstitutionName, userAccounts, item.Accounts.ToList());
             }
             catch (Exception ex)
             {
@@ -570,7 +582,7 @@ public class PlaidManager(
     private async Task<Result<PlaidSyncSummary>> SyncItemWithTokenAsync(PlaidItem item, string accessToken)
     {
         var userAccounts = await accountAccessor.GetByUserIdAsync(item.UserId);
-        return await RunSyncAsync(item.UserId, item.Id, accessToken, item.SyncCursor, userAccounts, item.Accounts.ToList());
+        return await RunSyncAsync(item.UserId, item.Id, accessToken, item.SyncCursor, item.InstitutionName, userAccounts, item.Accounts.ToList());
     }
 
     private void LogUndecryptableSkip(int plaidItemId) =>
@@ -704,6 +716,7 @@ public class PlaidManager(
         int plaidItemId,
         string accessToken,
         string? cursor,
+        string institutionName,
         IReadOnlyList<Account> accountsLookup,
         IReadOnlyList<PlaidAccount> plaidAccountSnapshots)
     {
@@ -712,7 +725,7 @@ public class PlaidManager(
 
         try
         {
-            var (result, outcome) = await FetchAndSaveAsync(userId, plaidItemId, accessToken, cursor, accountsLookup, plaidAccountSnapshots);
+            var (result, outcome) = await FetchAndSaveAsync(userId, plaidItemId, accessToken, cursor, institutionName, accountsLookup, plaidAccountSnapshots);
             var summary = result.Value;
             logger.SyncFinished(plaidItemId, outcome, summary?.Inserted ?? 0, summary?.Updated ?? 0, summary?.Removed ?? 0, ElapsedMs());
             return result;
@@ -734,6 +747,7 @@ public class PlaidManager(
         int plaidItemId,
         string accessToken,
         string? cursor,
+        string institutionName,
         IReadOnlyList<Account> accountsLookup,
         IReadOnlyList<PlaidAccount> plaidAccountSnapshots)
     {
@@ -806,7 +820,7 @@ public class PlaidManager(
                 matchingSnapshot.AccountType,
                 matchingSnapshot.AccountSubtype);
 
-            var resolvedAccountId = engine.ResolveBudgetTrackerAccountId(plaidAcctDto, accountsLookup);
+            var resolvedAccountId = engine.ResolveBudgetTrackerAccountId(plaidAcctDto, institutionName, accountsLookup);
             if (resolvedAccountId is null)
                 continue; // Defensive — exchange flow ensures one exists; skip orphans rather than crash.
 

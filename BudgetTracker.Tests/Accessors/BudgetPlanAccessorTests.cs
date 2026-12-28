@@ -99,18 +99,18 @@ public class BudgetPlanAccessorTests : IDisposable
     }
 
     [Fact]
-    public async Task Activate_MakesThePlanTheUsersOnlyActivePlan()
+    public async Task Activate_SwitchesOffOnlyTheUsersPlansItReplaces()
     {
         var old = await SeedAsync("Old", isActive: true);
-        var alsoActive = await SeedAsync("Also active", isActive: true);
+        var upcoming = await SeedAsync("Upcoming", isActive: true);
         var target = await SeedAsync("Target", isActive: false);
         var otherUsers = await SeedAsync("Someone else's", isActive: true, userId: UserId + 1);
 
-        Assert.True(await BuildSut().ActivateAsync(target, UserId));
+        Assert.True(await BuildSut().ActivateAsync(target, UserId, [old, otherUsers]));
 
         var stored = await StoredActiveFlagsAsync();
         Assert.False(stored[old]);
-        Assert.False(stored[alsoActive]);
+        Assert.True(stored[upcoming]);
         Assert.True(stored[target]);
         Assert.True(stored[otherUsers]);
     }
@@ -121,8 +121,8 @@ public class BudgetPlanAccessorTests : IDisposable
         var mine = await SeedAsync("Mine", isActive: true);
         var theirs = await SeedAsync("Theirs", isActive: false, userId: UserId + 1);
 
-        Assert.False(await BuildSut().ActivateAsync(theirs, UserId));
-        Assert.False(await BuildSut().ActivateAsync(999, UserId));
+        Assert.False(await BuildSut().ActivateAsync(theirs, UserId, [mine]));
+        Assert.False(await BuildSut().ActivateAsync(999, UserId, [mine]));
 
         var stored = await StoredActiveFlagsAsync();
         Assert.True(stored[mine]);
@@ -136,7 +136,7 @@ public class BudgetPlanAccessorTests : IDisposable
         var target = await SeedAsync("Target", isActive: false);
         _interceptor.FailNextSaveWith(PostgresErrorCodes.SerializationFailure, "");
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => BuildSut().ActivateAsync(target, UserId));
+        await Assert.ThrowsAsync<DbUpdateException>(() => BuildSut().ActivateAsync(target, UserId, [old]));
 
         var stored = await StoredActiveFlagsAsync();
         Assert.True(stored[old]);

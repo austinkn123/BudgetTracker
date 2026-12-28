@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { categoryService } from '../../../shared/services/category.service';
 import type { Category } from '../../../shared/types/api';
-import { errorMessage } from '../../../shared/utils/errorMessage';
 
 type StatusCallback = (message: string | null) => void;
 
@@ -23,16 +22,13 @@ export const useCategoryMutations = ({
   // usage live under 'transactions'; analysis and cash flow sum rows by type.
   const invalidateLedgerQueries = () => invalidate(['transactions', 'budget-analysis', 'cash-flow']);
 
+  // No onError on any of these: the dialogs show the server's reason themselves, in front of the page's banner.
   const createCategory = useMutation({
     mutationFn: async (category: Omit<Category, 'id'>) => categoryService.create(category),
     onSuccess: async () => {
       await invalidateCategoryQueries();
       setStatusError(null);
       setStatusMessage('Category created.');
-    },
-    onError: (error: Error) => {
-      setStatusMessage(null);
-      setStatusError(errorMessage(error, "Couldn't create the category. Please try again."));
     },
   });
 
@@ -53,10 +49,6 @@ export const useCategoryMutations = ({
       setStatusError(null);
       setStatusMessage('Category updated.');
     },
-    onError: (error: Error) => {
-      setStatusMessage(null);
-      setStatusError(errorMessage(error, "Couldn't update the category. Please try again."));
-    },
   });
 
   const deleteCategory = useMutation({
@@ -67,7 +59,6 @@ export const useCategoryMutations = ({
       setStatusError(null);
       setStatusMessage('Category deleted.');
     },
-    // No onError: the delete dialog shows the server's reason itself, in front of the page's banner.
   });
 
   return {

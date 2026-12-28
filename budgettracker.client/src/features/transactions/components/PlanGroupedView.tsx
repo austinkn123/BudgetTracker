@@ -73,7 +73,7 @@ const PlanGroupedView = ({
               <div>
                 <h3 className="text-sm font-semibold text-ink">Needs a category</h3>
                 <p className="mt-0.5 text-xs text-ink-muted">
-                  These are missing from every figure above until you categorize them.
+                  These count in your totals, but not toward the budget lines they belong to until you categorize them.
                 </p>
               </div>
               <span className="numeric text-sm font-semibold text-ink">

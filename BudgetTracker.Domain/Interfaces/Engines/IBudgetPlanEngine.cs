@@ -21,6 +21,9 @@ public interface IBudgetPlanEngine
     /// <returns>The same message <see cref="ValidateNameIsUnique"/> returns for a taken name.</returns>
     string DuplicateNameError(string name);
 
+    /// <summary>Why a user with <paramref name="existingCount"/> plans can't add another, or null when they can.</summary>
+    string? PlanLimitError(int existingCount);
+
     /// <summary>
     /// Plans roll forward: PlanMonth is the month a plan takes effect, so the plan governing <paramref name="month"/>
     /// is the newest active plan dated on or before it.
@@ -31,12 +34,25 @@ public interface IBudgetPlanEngine
     BudgetPlan? SelectEffectivePlan(IEnumerable<BudgetPlan> plans, DateTime month);
 
     /// <summary>
-    /// The plan to activate when <paramref name="deletingId"/> is deleted: when it is the user's only active plan, the
-    /// newest other plan (the first the Budget page lists: latest month, then name), so the user keeps an active plan.
+    /// The active plans that activating <paramref name="activateId"/> switches off: the ones it replaces. A plan for this
+    /// month or earlier takes over now, so it replaces every other plan that has started; plans that start later still do.
+    /// A plan that starts later replaces only one starting the same month, so the current plan governs until then.
+    /// </summary>
+    /// <param name="plans">The user's plans, including the one being activated.</param>
+    /// <param name="activateId">The plan being activated.</param>
+    /// <param name="today">The user's calendar date.</param>
+    /// <returns>The ids to deactivate; empty when nothing changes or the plan is unknown.</returns>
+    IReadOnlyList<int> SelectPlansToDeactivate(IEnumerable<BudgetPlan> plans, int activateId, DateTime today);
+
+    /// <summary>
+    /// The plan to activate when the active plan <paramref name="deletingId"/> is deleted and no other active plan has
+    /// started: the newest other plan that has (latest month, then name, as the Budget page lists them), else the newest
+    /// that starts later, so the user keeps an active plan.
     /// </summary>
     /// <param name="plans">The user's plans, including the one being deleted.</param>
     /// <param name="deletingId">The plan being deleted.</param>
-    /// <returns>The id of the plan to activate, or null when another plan is still active, the deleted plan is not
-    /// active, or no other plan exists.</returns>
-    int? SelectPlanToActivateOnDelete(IEnumerable<BudgetPlan> plans, int deletingId);
+    /// <param name="today">The user's calendar date.</param>
+    /// <returns>The id of the plan to activate, or null when another started plan is active, the deleted plan is not
+    /// active, or the pick is already active or does not exist.</returns>
+    int? SelectPlanToActivateOnDelete(IEnumerable<BudgetPlan> plans, int deletingId, DateTime today);
 }

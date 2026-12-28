@@ -57,8 +57,8 @@ public interface IPlaidEngine
     /// is deterministic.
     /// </summary>
     /// <param name="candidates">
-    /// Every posted row in <see cref="TransferCategories"/> across the user's whole history, including current Transfer
-    /// legs. Pairing is one oldest-first walk, so a new leg can shift partners arbitrarily far along a run of same-amount
+    /// Every posted row in <see cref="TransferCategories"/> across the user's whole history, and every current Transfer
+    /// leg, also one Plaid has since filed under another category: that one never pairs again, so it reverts. Pairing is one oldest-first walk, so a new leg can shift partners arbitrarily far along a run of same-amount
     /// legs; a partial history can leave a Transfer whose partner was taken.
     /// </param>
     /// <param name="linkedAccounts">The user's linked Plaid accounts; only depository and credit accounts can hold a leg.</param>
@@ -73,17 +73,21 @@ public interface IPlaidEngine
         IEnumerable<PlaidAccount> linkedAccounts,
         IEnumerable<Category> userCategories);
 
-    /// <summary>The payee an imported row gets: Plaid's merchant name, falling back to its raw name.</summary>
+    /// <summary>
+    /// The payee an imported row gets: Plaid's merchant name, falling back to its raw name, cut to what the payee column
+    /// holds so that one long name can't fail the whole sync.
+    /// </summary>
     /// <param name="dto">Plaid's raw transaction record.</param>
     /// <returns>The payee.</returns>
     string ResolvePayee(PlaidTransactionDto dto);
 
     /// <summary>
-    /// Whether a Plaid transaction can be kept as a BudgetTracker <see cref="Transaction"/>. A $0 row carries
-    /// nothing to budget (and a transaction must never be $0), so the caller treats it like a Plaid removal.
+    /// Whether a Plaid transaction can be kept as a BudgetTracker <see cref="Transaction"/>. A row that comes to $0 in
+    /// whole cents carries nothing to budget (and a transaction must never be $0), so the caller treats it like a Plaid
+    /// removal.
     /// </summary>
     /// <param name="dto">Plaid's raw transaction record, from <c>added</c> or <c>modified</c>.</param>
-    /// <returns>False when the amount is zero.</returns>
+    /// <returns>False when the amount rounds to zero cents.</returns>
     bool IsImportable(PlaidTransactionDto dto);
 
     /// <summary>
@@ -109,13 +113,24 @@ public interface IPlaidEngine
         int userId, IEnumerable<string?> plaidCategoryPrimaries, IEnumerable<Category> existingCategories);
 
     /// <summary>
-    /// Resolve which BudgetTracker <see cref="Account"/> should host transactions for a Plaid account.
-    /// Returns the existing account id if a matching one exists for the user, else null (Manager will create one).
+    /// Find the <see cref="Account"/> a Plaid account already has, for linking a bank: the one
+    /// <see cref="BuildBudgetTrackerAccount"/> would build, ignoring case. Another bank's account never matches, however
+    /// alike the names.
     /// </summary>
-    int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, IEnumerable<Account> userAccounts);
+    /// <returns>The account id, or null when there is none and the caller creates it.</returns>
+    int? FindBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts);
+
+    /// <summary>
+    /// Resolve which <see cref="Account"/> hosts a linked Plaid account's synced transactions: its own
+    /// (<see cref="FindBudgetTrackerAccountId"/>), else one whose name contains the Plaid name and mask, which is where a
+    /// bank linked before that rule may have been filed.
+    /// </summary>
+    /// <returns>The account id, or null when nothing matches.</returns>
+    int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts);
 
     /// <summary>
     /// Build the default BudgetTracker <see cref="Account"/> for a newly-linked Plaid account (used when none exists).
+    /// Its name is cut to what the column holds, keeping the mask.
     /// </summary>
     Account BuildBudgetTrackerAccount(PlaidAccountDto plaidAccount, string institutionName, int userId);
 

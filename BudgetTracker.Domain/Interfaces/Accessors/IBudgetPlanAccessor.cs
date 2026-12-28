@@ -30,13 +30,14 @@ public interface IBudgetPlanAccessor
     Task<bool> UpdateAsync(BudgetPlan budgetPlan, int userId);
 
     /// <summary>
-    /// Makes <paramref name="id"/> the user's only active plan, in one save, so a failure leaves the active plan as it
-    /// was.
+    /// Activates <paramref name="id"/> and deactivates <paramref name="deactivateIds"/> in one save, so a failure leaves
+    /// the active plans as they were.
     /// </summary>
     /// <param name="id">The plan to activate.</param>
     /// <param name="userId">The owning user.</param>
+    /// <param name="deactivateIds">The user's plans it replaces. A plan of another user is ignored.</param>
     /// <returns>False when the plan does not exist for the user; nothing is changed then.</returns>
-    Task<bool> ActivateAsync(int id, int userId);
+    Task<bool> ActivateAsync(int id, int userId, IReadOnlyCollection<int> deactivateIds);
 
     /// <summary>
     /// Deletes the plan and, in the same save, activates <paramref name="activateId"/>, so deleting the active plan

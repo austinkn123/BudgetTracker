@@ -26,6 +26,19 @@ public class MoneyMapEngine : IMoneyMapEngine
 
     // A payment is the bill itself, not a fee or top-up, when it is at least this share of the plan's yearly amount.
     private const decimal BillShareOfAnnual = 0.25m;
+
+    // Payments this close together are parts of one bill, not two months' bills.
+    private const int SameBillDays = 14;
+
+    // This far apart, two payments to one payee are the same yearly bill, the later one paid up to a month early.
+    private const int AlmostAYearDays = 330;
+    private const decimal SimilarAmountShare = 0.25m;
+
+    // A shorter cycle may cost this much more than the plan's yearly amount, as after a price rise.
+    private const decimal MaxCycleCostOverAnnual = 1.5m;
+
+    // One month is here so that parts paid a month or two apart aren't read as quarterly. It is never itself projected: a
+    // payment large enough to be a bill would cost three times the plan's yearly amount.
     private static readonly int[] BillingPeriods = [1, 3, 6, 12];
 
     /// <inheritdoc />
@@ -167,36 +180,67 @@ public class MoneyMapEngine : IMoneyMapEngine
     }
 
     /// <summary>
-    /// Each Annual plan line's bill, from its payments in the last 12 months. Two payments about six (or three, or one)
-    /// months apart make a shorter cycle billed at the latest amount, as when switching to a 6-month car policy; any
-    /// other payment recurs a year later.
+    /// Each Annual plan line's bill, from its payments in the last 12 months. Two payments about six (or three) months
+    /// apart make a shorter cycle billed at the latest amount, as when switching to a 6-month car policy, unless that
+    /// would cost far more than the plan's yearly amount: then they are one yearly bill in parts. Any other payment recurs
+    /// a year later.
     /// </summary>
     private static IEnumerable<UpcomingItem> ProjectBills(BudgetPlan plan, IReadOnlyList<Transaction> transactions, Dictionary<int, string> names, DateTime today)
     {
-        // ponytail: a yearly bill paid a few days earlier than last year shows twice in the window; key bills by payee if
-        // that ever happens.
         var yearAgo = BillLookbackStart(today);
         var horizon = today.AddMonths(12);
 
         foreach (var entry in plan.Entries.Where(e => e.LineType == Expense && e.Cadence == Annual && e.CategoryId is not null))
         {
-            var bills = transactions
+            var payments = transactions
                 .Where(t => t.TransactionType == Expense && t.CategoryId == entry.CategoryId &&
                             t.OccurredAt.Date > yearAgo && t.OccurredAt.Date <= today && -t.Amount >= entry.Amount * BillShareOfAnnual)
                 .OrderBy(t => t.OccurredAt)
                 .ToList();
-            if (bills.Count == 0)
+            payments = payments.Where(p => !payments.Exists(later => IsNextYearsPayment(p, later))).ToList();
+            if (payments.Count == 0)
                 continue;
 
+            var bills = GroupIntoBills(payments);
             var last = bills[^1];
-            var period = bills.Count >= 2 ? BillingPeriod(bills[^2].OccurredAt, last.OccurredAt) : 12;
-            var due = period < 12
-                ? Enumerable.Range(1, 12 / period).Select(k => (Date: last.OccurredAt.Date.AddMonths(k * period), Amount: -last.Amount))
-                : bills.Select(b => (Date: b.OccurredAt.Date.AddMonths(12), Amount: -b.Amount));
+            var period = bills.Count >= 2 ? BillingPeriod(bills[^2].Date, last.Date) : 12;
+            var isShorterCycle = period < 12 && last.Amount * (12 / period) <= entry.Amount * MaxCycleCostOverAnnual;
+            var due = isShorterCycle
+                ? Enumerable.Range(1, 12 / period).Select(k => (Date: last.Date.AddMonths(k * period), last.Amount))
+                : payments.Select(p => (Date: p.OccurredAt.Date.AddMonths(12), Amount: -p.Amount));
 
             foreach (var (date, amount) in due.Where(d => d.Date > today && d.Date <= horizon))
                 yield return new UpcomingItem(date, NameOf(entry.CategoryId!.Value, names), amount, UpcomingKind.Bill);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="later"/> is the same yearly bill as <paramref name="earlier"/>, paid a little early, so
+    /// both fall in one 12-month lookback. The payee tells them apart; without one on both, a similar amount does.
+    /// </summary>
+    private static bool IsNextYearsPayment(Transaction earlier, Transaction later)
+    {
+        if ((later.OccurredAt.Date - earlier.OccurredAt.Date).Days < AlmostAYearDays)
+            return false;
+
+        return string.IsNullOrWhiteSpace(earlier.Payee) || string.IsNullOrWhiteSpace(later.Payee)
+            ? Math.Abs(later.Amount - earlier.Amount) <= Math.Abs(earlier.Amount) * SimilarAmountShare
+            : string.Equals(earlier.Payee.Trim(), later.Payee.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Payments in date order, those within about two weeks of the one before joined into one bill.</summary>
+    private static List<(DateTime Date, decimal Amount)> GroupIntoBills(List<Transaction> payments)
+    {
+        var bills = new List<(DateTime Date, decimal Amount)>();
+        for (var i = 0; i < payments.Count; i++)
+        {
+            var isSameBill = i > 0 && (payments[i].OccurredAt.Date - payments[i - 1].OccurredAt.Date).Days <= SameBillDays;
+            if (isSameBill)
+                bills[^1] = bills[^1] with { Amount = bills[^1].Amount - payments[i].Amount };
+            else
+                bills.Add((payments[i].OccurredAt.Date, -payments[i].Amount));
+        }
+        return bills;
     }
 
     /// <summary>

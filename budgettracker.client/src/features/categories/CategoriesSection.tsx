@@ -91,7 +91,8 @@ const CategoriesSection = ({
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add');
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RankedCategory | null>(null);
-  // Shown inside the delete dialog: the page's banner sits behind the modal.
+  // Shown inside the dialogs: the page's banner sits behind the modal.
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [segment, setSegment] = useState<CategorySegment>('spending');
   const { control, handleSubmit, reset } = useForm<CategoryFormValues>({
@@ -134,6 +135,7 @@ const CategoriesSection = ({
 
   const openAddDialog = () => {
     setEditingCategoryId(null);
+    setSaveError(null);
     reset({ name: '', categoryType: 'Expense', plaidCategoryPrimary: '' });
     setDialogMode('add');
     setDialogOpen(true);
@@ -148,6 +150,7 @@ const CategoriesSection = ({
         : 'Expense';
 
     setEditingCategoryId(category.id);
+    setSaveError(null);
     reset({
       name: category.name,
       categoryType,
@@ -163,6 +166,7 @@ const CategoriesSection = ({
   };
 
   const onSave = handleSubmit(async (values) => {
+    setSaveError(null);
     try {
       if (dialogMode === 'add') {
         await createCategory.mutateAsync({
@@ -187,8 +191,15 @@ const CategoriesSection = ({
         plaidCategoryPrimary: values.plaidCategoryPrimary ?? '',
       });
       closeDialog();
-    } catch {
-      // Mutation hooks handle status messaging.
+    } catch (error) {
+      setSaveError(
+        errorMessage(
+          error,
+          dialogMode === 'add'
+            ? "Couldn't create the category. Please try again."
+            : "Couldn't update the category. Please try again.",
+        ),
+      );
     }
   });
 
@@ -331,6 +342,8 @@ const CategoriesSection = ({
           />
         }
       >
+        {saveError && <Alert severity="error" message={saveError} />}
+
         <Input control={control} name="name" label="Name" autoFocus />
         <Select
           control={control}

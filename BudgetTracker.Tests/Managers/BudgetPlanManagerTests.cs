@@ -21,6 +21,7 @@ public class BudgetPlanManagerTests
     {
         _accessor.Setup(a => a.GetOtherNamesForMonthAsync(It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<int>()))
             .ReturnsAsync([]);
+        _accessor.Setup(a => a.GetByUserIdAsync(It.IsAny<int>())).ReturnsAsync([]);
         _dataVersion.Setup(d => d.BumpAsync(It.IsAny<int>()))
             .Callback<int>(userId => _calls.Add($"bump:{userId}"))
             .ReturnsAsync(true);
@@ -56,6 +57,18 @@ public class BudgetPlanManagerTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal("A budget plan named \"Baseline\" already exists for this month", result.Error);
+        _accessor.Verify(a => a.CreateAsync(It.IsAny<BudgetPlan>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_AtThePlanLimit_ReturnsLimitErrorAndDoesNotPersist()
+    {
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId))
+            .ReturnsAsync(Enumerable.Range(1, 100).Select(i => BuildPlan(i, $"Plan {i}")).ToList());
+
+        var result = await BuildSut().CreateAsync(BuildPlan(), UserId);
+
+        Assert.Equal("You can have up to 100 budget plans. Delete one to add another.", result.Error);
         _accessor.Verify(a => a.CreateAsync(It.IsAny<BudgetPlan>()), Times.Never);
     }
 
@@ -252,7 +265,8 @@ public class BudgetPlanManagerTests
     [Fact]
     public async Task Activate_Activated_BumpsTheDataVersionAfterTheWrite()
     {
-        _accessor.Setup(a => a.ActivateAsync(7, UserId)).Callback(() => _calls.Add("write")).ReturnsAsync(true);
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId)).ReturnsAsync([BuildPlan(id: 7)]);
+        _accessor.Setup(a => a.ActivateAsync(7, UserId, It.IsAny<IReadOnlyCollection<int>>())).Callback(() => _calls.Add("write")).ReturnsAsync(true);
 
         var result = await BuildSut().ActivateAsync(7, UserId);
 
@@ -261,9 +275,30 @@ public class BudgetPlanManagerTests
     }
 
     [Fact]
+    public async Task Activate_APlanForNextMonth_LeavesTheCurrentOneActive()
+    {
+        var today = DateTime.UtcNow.Date;
+        var thisMonth = new DateTime(today.Year, today.Month, 1);
+        var current = BuildPlan(id: 7);
+        (current.IsActive, current.PlanMonth) = (true, thisMonth);
+        var next = BuildPlan(id: 8, name: "Next");
+        (next.IsActive, next.PlanMonth) = (false, thisMonth.AddMonths(1));
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId)).ReturnsAsync([current, next]);
+        IReadOnlyCollection<int>? switchedOff = null;
+        _accessor.Setup(a => a.ActivateAsync(8, UserId, It.IsAny<IReadOnlyCollection<int>>()))
+            .Callback<int, int, IReadOnlyCollection<int>>((_, _, ids) => switchedOff = ids)
+            .ReturnsAsync(true);
+
+        await BuildSut().ActivateAsync(8, UserId, today);
+
+        Assert.Empty(switchedOff!);
+    }
+
+    [Fact]
     public async Task Activate_NotFound_ReturnsNotFoundAndDoesNotBump()
     {
-        _accessor.Setup(a => a.ActivateAsync(99, UserId)).ReturnsAsync(false);
+        _accessor.Setup(a => a.GetByUserIdAsync(UserId)).ReturnsAsync([]);
+        _accessor.Setup(a => a.ActivateAsync(99, UserId, It.IsAny<IReadOnlyCollection<int>>())).ReturnsAsync(false);
 
         var result = await BuildSut().ActivateAsync(99, UserId);
 

@@ -23,10 +23,13 @@ using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
-
 // Lambda sets AWS_LAMBDA_FUNCTION_NAME; locally it is absent and the app runs as a normal Kestrel host.
 var isLambda = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AWS_LAMBDA_FUNCTION_NAME"));
+
+// The gitignored home of local secrets. Never read on Lambda, where secrets come from SSM, so a copy that slipped
+// into a package can't fill in a setting such as Webull:OwnerUserId.
+if (!isLambda)
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
 if (isLambda)
 {
@@ -121,6 +124,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddOutputCache();
 
 // JWT Bearer authentication for Cognito
 var cognitoConfig = builder.Configuration.GetSection("Cognito");
@@ -166,6 +170,15 @@ if (isLambda && Environment.GetEnvironmentVariable("BUDGETTRACKER_ENTRY") == Web
 // First in the pipeline: correlation ID + log scope, exception handler, denied-request logging, and /health.
 app.UseBudgetTrackerObservability();
 
+// Cloudflare's _headers covers what Cloudflare serves. These cover what the Lambda serves: /api, /health and the
+// Function URL itself, which carries its own copy of the SPA.
+app.Use((context, next) =>
+{
+    context.Response.Headers.XFrameOptions = "DENY";
+    context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
+    return next(context);
+});
+
 // Only the Cloudflare Worker may call the Function URL. After observability, so a 403 is still logged and correlated.
 app.UseCloudflareOriginGuard();
 
@@ -186,6 +199,8 @@ if (!isLambda)
 app.UseAuthentication();
 app.UseBudgetTrackerRequestUser();
 app.UseAuthorization();
+// After authorization, so a cached answer is never served past it. Only anonymous 200 GETs are cached by default.
+app.UseOutputCache();
 
 // AddOpenApi documents every endpoint on its own since .NET 10; WithOpenApi() is deprecated (ASPDEPR002).
 var apiGroup = app.MapGroup("/api")
@@ -239,6 +254,9 @@ apiGroup.MapGroup("/data-version")
     .WithTags("Data Version")
     .MapDataVersionEndpoints();
 
+// An unknown /api or /health path is a miss, not a page: 404, never the SPA.
+app.MapFallback("/api/{**path}", () => Results.NotFound());
+app.MapFallback("/health/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("/index.html");
 
 app.Run();

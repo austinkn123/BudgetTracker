@@ -1,9 +1,11 @@
 using BudgetTracker.Domain.Accessors;
+using BudgetTracker.Domain.Data;
 using BudgetTracker.Domain.Engines;
 using BudgetTracker.Domain.Models;
 using BudgetTracker.Domain.Models.Analysis;
 using BudgetTracker.Server.Utilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using static BudgetTracker.Tests.Postgres.PostgresSeed;
 
@@ -825,5 +827,91 @@ public sealed class TransactionAccessorPostgresTests(PostgresFixture fixture)
         await using var context = fixture.CreateContext();
         var stored = await context.Transactions.AsNoTracking().SingleAsync(t => t.PlaidTransactionId == plaidId);
         Assert.Equal((otherAccount.Id, -11.00m), (stored.AccountId, stored.Amount));
+    }
+
+    // ── Overlapping syncs of one bank ───────────────────────────────────────
+
+    /// <summary>Runs <paramref name="other"/> just before the first save, the way an overlapping sync commits first.</summary>
+    private sealed class OverlapInterceptor(Func<Task> other) : SaveChangesInterceptor
+    {
+        private bool _ran;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_ran)
+            {
+                _ran = true;
+                await other();
+            }
+
+            return result;
+        }
+    }
+
+    private BudgetTrackerDbContext OverlappedContext(Func<Task> other) =>
+        new(new DbContextOptionsBuilder<BudgetTrackerDbContext>()
+            .UseNpgsql(fixture.ConnectionString)
+            .AddInterceptors(new OverlapInterceptor(other))
+            .Options);
+
+    private static Transaction Import(int accountId, string plaidId, decimal amount = -11m, string? payee = "Diner") => new()
+    {
+        AccountId = accountId,
+        PlaidTransactionId = plaidId,
+        PlaidAccountId = "pa-1",
+        Amount = amount,
+        OccurredAt = new DateTime(2026, 9, 2),
+        TransactionType = Expense,
+        Payee = payee,
+        IsImported = true
+    };
+
+    [PostgresFact]
+    public async Task Should_UpdateTheRowsTheOtherSyncSaved_When_TwoSyncsImportTheSameBatch()
+    {
+        // Right after linking, Plaid's webhook starts a second sync of the same rows. The slower one used to fail the
+        // link with an error although everything had been saved.
+        var user = await fixture.UserAsync();
+        var account = await fixture.AccountAsync(user.Id);
+        string[] ids = [$"ptx-{Guid.NewGuid():N}", $"ptx-{Guid.NewGuid():N}"];
+        await using var context = OverlappedContext(() =>
+            WithAccessorAsync(a => a.UpsertImportedAsync(user.Id, [Import(account.Id, ids[0])])));
+
+        var result = await new TransactionAccessor(context)
+            .UpsertImportedAsync(user.Id, [Import(account.Id, ids[0], -12m), Import(account.Id, ids[1])]);
+
+        Assert.Equal((1, 1), result);
+        await using var check = fixture.CreateContext();
+        var stored = await check.Transactions.AsNoTracking().Where(t => t.AccountId == account.Id).ToDictionaryAsync(t => t.PlaidTransactionId!);
+        Assert.Equal(2, stored.Count);
+        Assert.Equal(-12m, stored[ids[0]].Amount);
+    }
+
+    [PostgresFact]
+    public async Task Should_NotFail_When_TheOtherSyncAlreadyDeletedTheRemovedRows()
+    {
+        var user = await fixture.UserAsync();
+        var account = await fixture.AccountAsync(user.Id);
+        var plaidId = $"ptx-{Guid.NewGuid():N}";
+        await fixture.TransactionsAsync(Import(account.Id, plaidId));
+        await using var context = OverlappedContext(() =>
+            WithAccessorAsync(a => a.DeleteByPlaidTransactionIdsAsync(user.Id, [plaidId])));
+
+        Assert.Equal(0, await new TransactionAccessor(context).DeleteByPlaidTransactionIdsAsync(user.Id, [plaidId]));
+    }
+
+    [PostgresFact]
+    public async Task Should_StillSaveTheNextBanksRows_When_TheBatchBeforeWasRefused()
+    {
+        // One request syncs every bank on one context, so rows the database refused must not ride along with the next save.
+        var user = await fixture.UserAsync();
+        var account = await fixture.AccountAsync(user.Id);
+        await using var context = fixture.CreateContext();
+        var accessor = new TransactionAccessor(context);
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            accessor.UpsertImportedAsync(user.Id, [Import(account.Id, $"ptx-{Guid.NewGuid():N}", payee: new string('x', 300))]));
+
+        Assert.Equal((1, 0), await accessor.UpsertImportedAsync(user.Id, [Import(account.Id, $"ptx-{Guid.NewGuid():N}")]));
     }
 }

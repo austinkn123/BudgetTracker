@@ -3,6 +3,7 @@ import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { plaidService } from '../../../shared/services/plaid.service';
 import type { PlaidConnectionView, PlaidSyncSummary } from '../../../shared/types/api';
 import { errorMessage as extractMessage } from '../../../shared/utils/errorMessage';
+import { invalidateLedgerQueries } from '../../../shared/utils/ledgerQueries';
 import { USER_STORAGE_KEYS } from '../../../shared/utils/userStorage';
 import { PLAID_CONNECTIONS_QUERY_KEY, usePlaidConnections } from './usePlaidConnections';
 
@@ -94,12 +95,9 @@ export const useLinkedAccounts = (resume?: SavedPlaidLink | null): UseLinkedAcco
 
   const invalidateAfterSync = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: PLAID_CONNECTIONS_QUERY_KEY });
-    void queryClient.invalidateQueries({ queryKey: ['transactions'] });
-    void queryClient.invalidateQueries({ queryKey: ['budget-analysis'] });
-    void queryClient.invalidateQueries({ queryKey: ['cash-flow'] });
-    // A first sync can create starter categories, which the money map and budget guide read.
+    void invalidateLedgerQueries(queryClient);
+    // A first sync can create starter categories, which the budget guide reads.
     void queryClient.invalidateQueries({ queryKey: ['categories'] });
-    void queryClient.invalidateQueries({ queryKey: ['money-map'] });
   }, [queryClient]);
 
   const prepareLinkMutation = useMutation({
@@ -146,6 +144,8 @@ export const useLinkedAccounts = (resume?: SavedPlaidLink | null): UseLinkedAcco
     },
     onError: (err) => {
       setErrorMessage(extractMessage(err, "Couldn't finish linking your bank. Please try again."));
+      // The bank can be saved even though its first import failed; refetch so it shows.
+      invalidateAfterSync();
     },
   });
 
@@ -169,7 +169,7 @@ export const useLinkedAccounts = (resume?: SavedPlaidLink | null): UseLinkedAcco
       setErrorMessage(null);
       void queryClient.invalidateQueries({ queryKey: PLAID_CONNECTIONS_QUERY_KEY });
       // The deleted rows must leave every ledger view now, not on the next data-version poll.
-      if (deleteTransactions) void queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      if (deleteTransactions) void invalidateLedgerQueries(queryClient);
     },
     onError: (err) => {
       setErrorMessage(extractMessage(err, "Couldn't disconnect your bank. Please try again."));

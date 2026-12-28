@@ -68,32 +68,39 @@ const Badge = ({
   className,
   style,
 }: BadgeProps) => {
-  const Root = onClick ? 'button' : 'span';
+  // A button can't hold another button, so with both actions the label is the click target, not the whole pill.
+  const isWholeClickable = onClick !== undefined && onDelete === undefined;
+  const Root = isWholeClickable ? 'button' : 'span';
 
   return (
     <Root
-      type={onClick ? 'button' : undefined}
-      onClick={onClick}
+      type={isWholeClickable ? 'button' : undefined}
+      onClick={isWholeClickable ? onClick : undefined}
       title={title}
       style={style}
       className={cn(
         'inline-flex max-w-full items-center gap-1 truncate rounded-full border font-semibold',
         size === 'sm' ? 'h-6 px-2.5 text-xs' : 'h-7 px-3 text-sm',
         SURFACE_CLASSES[color][variant],
-        onClick && 'focus-ring cursor-pointer transition-colors duration-120 hover:opacity-80',
+        isWholeClickable && 'focus-ring cursor-pointer transition-colors duration-120 hover:opacity-80',
+        // The pill clips its children, so it carries the ring while the label or the delete button has focus.
+        onClick && onDelete && 'focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/25',
         className,
       )}
     >
       {icon && <span className="inline-flex shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>}
-      <span className="truncate">{label}</span>
+      {onClick && onDelete ? (
+        <button type="button" onClick={onClick} className="cursor-pointer truncate outline-none transition-opacity duration-120 hover:opacity-80 focus-visible:underline">
+          {label}
+        </button>
+      ) : (
+        <span className="truncate">{label}</span>
+      )}
       {onDelete && (
         <button
           type="button"
           aria-label="Remove"
-          onClick={(event) => {
-            event.stopPropagation();
-            onDelete();
-          }}
+          onClick={onDelete}
           className="focus-ring -mr-1 inline-flex shrink-0 rounded-full p-0.5 opacity-70 transition-opacity duration-120 hover:opacity-100"
         >
           <X size={12} />

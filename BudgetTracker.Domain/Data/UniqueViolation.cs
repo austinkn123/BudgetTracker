@@ -20,6 +20,9 @@ internal static class UniqueViolation
     /// <summary>Name of the filtered unique index on Users.CognitoSub.</summary>
     public const string UserCognitoSub = "IX_Users_CognitoSub";
 
+    /// <summary>Name of the filtered unique index on Transactions.PlaidTransactionId.</summary>
+    public const string PlaidTransactionId = "UQ_Transactions_PlaidTransactionId";
+
     /// <summary>Whether the save failed because the given unique index was violated.</summary>
     /// <param name="exception">The exception thrown by SaveChanges.</param>
     /// <param name="constraintName">The index to match; other unique indexes are not matched.</param>

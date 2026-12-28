@@ -79,7 +79,7 @@ public class BudgetPlanEndpointTests
     [Fact]
     public async Task Activate_Success_Returns204()
     {
-        _manager.Setup(m => m.ActivateAsync(7, 5)).ReturnsAsync(Result<bool>.Success(true));
+        _manager.Setup(m => m.ActivateAsync(7, 5, null)).ReturnsAsync(Result<bool>.Success(true));
 
         var result = await BudgetPlanEndpoints.ActivateAsync(7, _manager.Object, _currentUser.Object);
 
@@ -87,9 +87,20 @@ public class BudgetPlanEndpointTests
     }
 
     [Fact]
+    public async Task Activate_PassesTheCallersDate()
+    {
+        var today = new DateTime(2026, 12, 31);
+        _manager.Setup(m => m.ActivateAsync(7, 5, today)).ReturnsAsync(Result<bool>.Success(true));
+
+        var result = await BudgetPlanEndpoints.ActivateAsync(7, _manager.Object, _currentUser.Object, today);
+
+        Assert.Equal(StatusCodes.Status204NoContent, EndpointAssert.StatusOf(result));
+    }
+
+    [Fact]
     public async Task Activate_MissingPlan_Returns404WithErrorBody()
     {
-        _manager.Setup(m => m.ActivateAsync(7, 5)).ReturnsAsync(Result<bool>.Failure("Budget plan not found"));
+        _manager.Setup(m => m.ActivateAsync(7, 5, null)).ReturnsAsync(Result<bool>.Failure("Budget plan not found"));
 
         var result = await BudgetPlanEndpoints.ActivateAsync(7, _manager.Object, _currentUser.Object);
 

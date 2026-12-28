@@ -4,15 +4,18 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { budgetPlanService } from '../../../shared/services/budgetPlan.service';
 import type { BudgetPlan } from '../../../shared/types/api';
 import type { BudgetPlanFormData } from '../../../shared/validation/budgetPlanSchema';
+import { useToday } from '../../../shared/hooks/useToday';
 import { errorMessage } from '../../../shared/utils/errorMessage';
+import { governingPlan, hasStarted, planMonthLabel, planStatus } from '../../../shared/utils/planStatus';
 import { invalidatePlanQueries } from './useBudgetPlans';
 
-const defaultValues: BudgetPlanFormData = {
+/** Built when the dialog opens: the app can stay open into a new month. */
+const newPlanValues = (): BudgetPlanFormData => ({
   name: '',
   planMonth: format(new Date(), 'yyyy-MM'),
   netIncomeMonthly: 0,
   isActive: false,
-};
+});
 
 const toPlanMonthValue = (planMonth: string) => `${planMonth}-01`;
 
@@ -22,23 +25,32 @@ export const useBudgetPlanManagement = (
   setStatusError: (msg: string | null) => void,
 ) => {
   const queryClient = useQueryClient();
+  const today = useToday();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add');
   const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
-  const [initialValues, setInitialValues] = useState<BudgetPlanFormData>(defaultValues);
+  const [initialValues, setInitialValues] = useState<BudgetPlanFormData>(newPlanValues);
   // A failure while the dialog is open is shown inside it: the page banner renders behind the modal.
   const [dialogError, setDialogError] = useState<string | null>(null);
 
-  const activePlan = useMemo(
-    () => budgetPlans.find((plan) => plan.isActive) ?? null,
-    [budgetPlans],
+  const activePlan = useMemo(() => governingPlan(budgetPlans, today), [budgetPlans, today]);
+
+  const statusOf = useCallback(
+    (plan: BudgetPlan) => planStatus(plan, budgetPlans, today),
+    [budgetPlans, today],
+  );
+
+  /** Whether the plan is in force or waiting to take over. A past plan is neither: a newer one has replaced it. */
+  const isSet = useCallback(
+    (plan: BudgetPlan) => ['active', 'upcoming'].includes(statusOf(plan)),
+    [statusOf],
   );
 
   const openForAdd = useCallback(() => {
     setDialogMode('add');
     setEditingPlanId(null);
-    setInitialValues({ ...defaultValues });
+    setInitialValues(newPlanValues());
     setDialogError(null);
     setDialogOpen(true);
   }, []);
@@ -50,18 +62,18 @@ export const useBudgetPlanManagement = (
       name: plan.name,
       planMonth: plan.planMonth.slice(0, 7),
       netIncomeMonthly: plan.netIncomeMonthly,
-      isActive: plan.isActive,
+      isActive: isSet(plan),
     });
     setDialogError(null);
     setDialogOpen(true);
-  }, []);
+  }, [isSet]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
   }, []);
 
-  // "Set as active" never deactivates other plans one PUT at a time: the plan is saved first, then made the only
-  // active plan by one server write, so a failure at either step can't leave the user with no active plan.
+  // "Set as active" never deactivates other plans one PUT at a time: the plan is saved first, then one server write
+  // activates it and switches off the ones it replaces, so a failure at either step can't leave no active plan.
   const savePlanMutation = useMutation({
     onMutate: () => setDialogError(null),
     mutationFn: async (values: BudgetPlanFormData): Promise<{ activationFailed: boolean }> => {
@@ -90,18 +102,21 @@ export const useBudgetPlanManagement = (
           throw new Error('Budget plan not found.');
         }
 
+        const wasSet = isSet(existingPlan);
         await budgetPlanService.update(existingPlan.id, {
           ...existingPlan,
           name: values.name,
           planMonth: toPlanMonthValue(values.planMonth),
           netIncomeMonthly: values.netIncomeMonthly,
-          // Unticking deactivates here; ticking is left to activate, which also clears the other active plans.
-          isActive: values.isActive && existingPlan.isActive,
+          // Unticking deactivates here; ticking is left to activate, which also clears the plans this one replaces.
+          // A past plan opens unticked and keeps its months.
+          isActive: existingPlan.isActive && (values.isActive || !wasSet),
           updatedAt: new Date().toISOString(),
         });
         planId = existingPlan.id;
+        // Moved to another month, it can meet a plan already active there.
         needsActivation =
-          values.isActive && !budgetPlans.every((plan) => plan.isActive === (plan.id === planId));
+          values.isActive && (!wasSet || values.planMonth !== existingPlan.planMonth.slice(0, 7));
       }
 
       if (!needsActivation) {
@@ -117,7 +132,7 @@ export const useBudgetPlanManagement = (
         return { activationFailed: true };
       }
     },
-    onSuccess: async ({ activationFailed }) => {
+    onSuccess: async ({ activationFailed }, values) => {
       await invalidatePlanQueries(queryClient);
       const done = dialogMode === 'add' ? 'Budget plan created' : 'Budget plan updated';
       if (activationFailed) {
@@ -125,7 +140,11 @@ export const useBudgetPlanManagement = (
         setStatusError(`${done}, but it couldn't be made active. Use Set active on its card.`);
       } else {
         setStatusError(null);
-        setStatusMessage(`${done}.`);
+        setStatusMessage(
+          values.isActive && !hasStarted(values.planMonth, today)
+            ? `${done}. It takes over in ${planMonthLabel(values.planMonth)}.`
+            : `${done}.`,
+        );
       }
       closeDialog();
     },
@@ -162,17 +181,23 @@ export const useBudgetPlanManagement = (
         throw new Error('Budget plan not found.');
       }
 
-      if (targetPlan.isActive) {
-        return false;
+      if (isSet(targetPlan)) {
+        return null;
       }
 
       await budgetPlanService.activate(planId);
-      return true;
+      return targetPlan;
     },
     onSuccess: async (switched) => {
       await invalidatePlanQueries(queryClient);
       setStatusError(null);
-      setStatusMessage(switched ? 'Active budget plan updated.' : 'That plan is already active.');
+      setStatusMessage(
+        switched === null
+          ? 'That plan is already active.'
+          : hasStarted(switched.planMonth, today)
+            ? 'Active budget plan updated.'
+            : `${switched.name} takes over in ${planMonthLabel(switched.planMonth)}.`,
+      );
     },
     onError: (error: Error) => {
       setStatusMessage(null);
@@ -199,6 +224,7 @@ export const useBudgetPlanManagement = (
 
   return {
     activePlan,
+    statusOf,
     dialogOpen,
     dialogMode,
     dialogError,

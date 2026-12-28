@@ -307,6 +307,91 @@ public class MoneyMapEngineTests
     }
 
     [Fact]
+    public void Bills_PaidInTwoPartsInOneMonth_RecurAYearLaterInFull()
+    {
+        var plan = Plan(Line(3, 5300m, "Annual"));
+        var rows = new[]
+        {
+            Row(3, -3200m, new DateTime(2026, 1, 10), payee: "County tax office"),
+            Row(3, -2100m, new DateTime(2026, 1, 21), payee: "School district tax")
+        };
+
+        var bills = Build(plan, rows).Upcoming;
+
+        Assert.Equal(
+            [(new DateTime(2027, 1, 10), 3200m), (new DateTime(2027, 1, 21), 2100m)],
+            bills.Select(b => (b.Date, b.Amount)));
+    }
+
+    [Fact]
+    public void Bills_PaidInTwoPartsEverySixMonths_AreBilledAtBothPartsTogether()
+    {
+        var plan = Plan(Line(3, 2000m, "Annual"));
+        var rows = new[]
+        {
+            Row(3, -500m, new DateTime(2026, 4, 5)),
+            Row(3, -500m, new DateTime(2026, 4, 9)),
+            Row(3, -500m, new DateTime(2026, 10, 5)),
+            Row(3, -520m, new DateTime(2026, 10, 9))
+        };
+
+        var bills = Build(plan, rows).Upcoming;
+
+        Assert.Equal(
+            [(new DateTime(2027, 4, 5), 1020m), (new DateTime(2027, 10, 5), 1020m)],
+            bills.Select(b => (b.Date, b.Amount)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Bills_AYearlyBillSplitAcrossMonths_IsNotForecastAsAShorterCycle(int monthsApart)
+    {
+        // Half in one month and half in another is the plan's yearly amount. A cycle that short would cost twice it or more.
+        var plan = Plan(Line(3, 5300m, "Annual"));
+        var first = new DateTime(2026, 6, 30);
+        var second = first.AddMonths(monthsApart);
+
+        var bills = Build(plan, [Row(3, -2650m, first), Row(3, -2650m, second)]).Upcoming;
+
+        Assert.Equal([(first.AddYears(1), 2650m), (second.AddYears(1), 2650m)], bills.Select(b => (b.Date, b.Amount)));
+    }
+
+    [Theory]
+    [InlineData("Oakwood HOA", "OAKWOOD HOA ")]
+    [InlineData(null, "Oakwood HOA")]
+    [InlineData(null, null)]
+    public void Bills_PaidALittleEarlyThisYear_RecurOnce(string? lastYear, string? thisYear)
+    {
+        var plan = Plan(Line(6, 916m, "Annual"));
+        var rows = new[]
+        {
+            Row(6, -900m, new DateTime(2025, 11, 5), payee: lastYear),
+            Row(6, -950m, new DateTime(2026, 10, 22), payee: thisYear)
+        };
+
+        var bills = Build(plan, rows).Upcoming;
+
+        Assert.Equal([(new DateTime(2027, 10, 22), 950m)], bills.Select(b => (b.Date, b.Amount)));
+    }
+
+    [Fact]
+    public void Bills_ToTwoPayeesAlmostAYearApart_BothRecur()
+    {
+        var plan = Plan(Line(4, 160m, "Annual"));
+        var rows = new[]
+        {
+            Row(4, -80m, new DateTime(2025, 11, 5), payee: "County clerk"),
+            Row(4, -80m, new DateTime(2026, 10, 22), payee: "State inspection")
+        };
+
+        var bills = Build(plan, rows).Upcoming;
+
+        Assert.Equal([new DateTime(2026, 11, 5), new DateTime(2027, 10, 22)], bills.Select(b => b.Date));
+    }
+
+    [Fact]
     public void ExtraPaychecks_AreTheMonthsAheadWithAThirdBiweeklyPayday()
     {
         var plan = Plan(Line(1, 6526m, lineType: "Income"));

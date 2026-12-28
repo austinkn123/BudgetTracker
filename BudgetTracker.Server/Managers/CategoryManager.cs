@@ -43,9 +43,12 @@ public class CategoryManager(
             return Result<int>.Failure(error);
 
         var otherNames = await accessor.GetOtherNamesAsync(category.UserId, excludeCategoryId: 0);
-        var duplicateError = engine.ValidateNameIsUnique(category.Name, otherNames);
+        var duplicateError = engine.CategoryLimitError(otherNames.Count) ?? engine.ValidateNameIsUnique(category.Name, otherNames);
         if (duplicateError is not null)
             return Result<int>.Failure(duplicateError);
+
+        if (await ValidateMappingAsync(category) is string mappingError)
+            return Result<int>.Failure(mappingError);
 
         category.PlaidCategoryPrimary = string.IsNullOrWhiteSpace(category.PlaidCategoryPrimary)
             ? null
@@ -79,6 +82,9 @@ public class CategoryManager(
         var duplicateError = engine.ValidateNameIsUnique(category.Name, otherNames);
         if (duplicateError is not null)
             return Result<bool>.Failure(duplicateError);
+
+        if (await ValidateMappingAsync(category) is string mappingError)
+            return Result<bool>.Failure(mappingError);
 
         var typeChanged = existing.CategoryType != category.CategoryType;
         existing.Name = category.Name;
@@ -128,6 +134,16 @@ public class CategoryManager(
         }
 
         return Result<bool>.Success(true);
+    }
+
+    /// <summary>The failure message when another category already has this one's Plaid mapping. Reads nothing without one.</summary>
+    private async Task<string?> ValidateMappingAsync(Category category)
+    {
+        if (string.IsNullOrWhiteSpace(category.PlaidCategoryPrimary))
+            return null;
+
+        var others = (await accessor.GetByUserIdAsync(category.UserId)).Where(c => c.Id != category.Id);
+        return engine.ValidateMappingIsUnique(category.PlaidCategoryPrimary, others);
     }
 
     public async Task<Result<bool>> DeleteAsync(int id, int userId)

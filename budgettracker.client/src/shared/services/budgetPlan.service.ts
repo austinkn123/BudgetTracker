@@ -1,5 +1,6 @@
 import api from '../api';
 import type { BudgetPlan } from '../types/api';
+import { localToday } from '../utils/localToday';
 
 export const budgetPlanService = {
   getById: async (id: number): Promise<BudgetPlan> => {
@@ -22,13 +23,16 @@ export const budgetPlanService = {
     return response.data;
   },
 
-  /** Deletes the plan. When it was the only active plan, the server activates the newest other plan in the same write. */
+  /** Deletes the plan. When that leaves none active this month, the server activates the newest other plan in the same write. */
   delete: async (id: number): Promise<void> => {
-    await api.delete(`/budget-plans/${id}`);
+    await api.delete(`/budget-plans/${id}`, { params: { today: localToday() } });
   },
 
-  /** Makes the plan the only active plan, in one server write: a failure leaves the active plan as it was. */
+  /**
+   * Makes the plan active in place of the ones it replaces, in one server write: a failure leaves the active plan as it
+   * was. A plan for a later month leaves the current one active until it starts.
+   */
   activate: async (id: number): Promise<void> => {
-    await api.post(`/budget-plans/${id}/activate`);
+    await api.post(`/budget-plans/${id}/activate`, null, { params: { today: localToday() } });
   },
 };

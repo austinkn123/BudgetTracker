@@ -19,6 +19,12 @@ public class PlaidEngine : IPlaidEngine
     private const string PlaidIncomeCategory = "INCOME";
     private const int TransferWindowDays = 5;
 
+    // The Transactions.Payee column width.
+    private const int MaxPayeeLength = 255;
+
+    // The Accounts.Name column width.
+    private const int MaxAccountNameLength = 100;
+
     // Plaid files card payments and transfers to unlinked accounts (Zelle rent, a car loan) under these too, so the
     // category only nominates candidates; a matching leg on another linked account is what makes it a transfer.
     private static readonly HashSet<string> TransferCategorySet = ["TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS"];
@@ -68,7 +74,20 @@ public class PlaidEngine : IPlaidEngine
         plaidCategoryDetailed is not null && SavingsOrInvestingDetailed.Contains(plaidCategoryDetailed);
 
     private static string PayeeOf(PlaidTransactionDto dto) =>
-        !string.IsNullOrWhiteSpace(dto.MerchantName) ? dto.MerchantName : dto.Name;
+        Fit(!string.IsNullOrWhiteSpace(dto.MerchantName) ? dto.MerchantName : dto.Name, MaxPayeeLength);
+
+    /// <summary>
+    /// Bank text the database accepts: no U+0000 and at most <paramref name="maxLength"/> characters, never ending in half
+    /// of a surrogate pair. One row the database refuses fails its whole sync, on every retry.
+    /// </summary>
+    private static string Fit(string text, int maxLength)
+    {
+        var clean = text.Replace("\0", string.Empty);
+        if (clean.Length <= maxLength)
+            return clean;
+
+        return clean[..(char.IsHighSurrogate(clean[maxLength - 1]) ? maxLength - 1 : maxLength)];
+    }
 
     /// <inheritdoc />
     public string ClassifyTransactionType(string? plaidCategoryPrimary, string? categoryType, string? currentType = null) =>
@@ -104,12 +123,11 @@ public class PlaidEngine : IPlaidEngine
         // A user's Adjustment (filed under a Transfer-typed category) is left alone; an uncategorized one is a savings or
         // investing move the import marked, and still pairs when its other leg is linked.
         // ponytail: such a row that loses its pair reverts to Expense, since the row doesn't keep Plaid's detailed category.
-        var pool = candidates
-            .Where(t => !t.IsPending && (t.TransactionType != Adjustment || t.CategoryId is null) &&
-                        t.PlaidCategoryPrimary is not null && TransferCategorySet.Contains(t.PlaidCategoryPrimary))
-            .ToList();
+        var pool = candidates.Where(t => !t.IsPending && (t.TransactionType != Adjustment || t.CategoryId is null)).ToList();
 
-        var counterpartById = PairLegs(pool.Where(t => t.PlaidAccountId is not null && cashAccountIds.Contains(t.PlaidAccountId)));
+        var counterpartById = PairLegs(pool.Where(t =>
+            t.PlaidCategoryPrimary is not null && TransferCategorySet.Contains(t.PlaidCategoryPrimary) &&
+            t.PlaidAccountId is not null && cashAccountIds.Contains(t.PlaidAccountId)));
 
         var updates = new List<TransferUpdate>();
         foreach (var row in pool.OrderBy(t => t.Id))
@@ -180,7 +198,7 @@ public class PlaidEngine : IPlaidEngine
     }
 
     /// <inheritdoc />
-    public bool IsImportable(PlaidTransactionDto dto) => dto.Amount != 0;
+    public bool IsImportable(PlaidTransactionDto dto) => decimal.Round(dto.Amount, 2, MidpointRounding.AwayFromZero) != 0;
 
     /// <inheritdoc />
     public int? ResolveCategoryId(
@@ -247,22 +265,23 @@ public class PlaidEngine : IPlaidEngine
     }
 
     /// <inheritdoc />
-    public int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, IEnumerable<Account> userAccounts)
+    public int? FindBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts)
     {
-        var displayName = BuildDisplayName(plaidAccount, institutionName: null);
-        var match = userAccounts.FirstOrDefault(a =>
-            string.Equals(a.Name, displayName, StringComparison.OrdinalIgnoreCase));
+        var displayName = BuildDisplayName(plaidAccount, institutionName);
+        return userAccounts.FirstOrDefault(a => string.Equals(a.Name, displayName, StringComparison.OrdinalIgnoreCase))?.Id;
+    }
 
-        if (match is not null)
-            return match.Id;
+    /// <inheritdoc />
+    public int? ResolveBudgetTrackerAccountId(PlaidAccountDto plaidAccount, string institutionName, IEnumerable<Account> userAccounts)
+    {
+        var accounts = userAccounts.ToList();
+        if (FindBudgetTrackerAccountId(plaidAccount, institutionName, accounts) is int own)
+            return own;
 
-        // Try fallback: any account name containing both the Plaid name and (if present) the mask suffix.
         var maskSuffix = string.IsNullOrEmpty(plaidAccount.Mask) ? null : $"••{plaidAccount.Mask}";
-        var fallback = userAccounts.FirstOrDefault(a =>
+        return accounts.FirstOrDefault(a =>
             a.Name.Contains(plaidAccount.Name, StringComparison.OrdinalIgnoreCase) &&
-            (maskSuffix is null || a.Name.Contains(maskSuffix, StringComparison.OrdinalIgnoreCase)));
-
-        return fallback?.Id;
+            (maskSuffix is null || a.Name.Contains(maskSuffix, StringComparison.OrdinalIgnoreCase)))?.Id;
     }
 
     /// <inheritdoc />
@@ -293,11 +312,11 @@ public class PlaidEngine : IPlaidEngine
         };
     }
 
-    private static string BuildDisplayName(PlaidAccountDto plaidAccount, string? institutionName)
+    private static string BuildDisplayName(PlaidAccountDto plaidAccount, string institutionName)
     {
         var prefix = string.IsNullOrWhiteSpace(institutionName) ? string.Empty : $"{institutionName} - ";
         var maskSuffix = string.IsNullOrEmpty(plaidAccount.Mask) ? string.Empty : $" (••{plaidAccount.Mask})";
-        return $"{prefix}{plaidAccount.Name}{maskSuffix}";
+        return Fit($"{prefix}{plaidAccount.Name}", MaxAccountNameLength - maskSuffix.Length) + maskSuffix;
     }
 
     public Result<IReadOnlyList<PlaidItem>> SelectItemsDueForSync(IEnumerable<PlaidItem> items, DateTime now, int? staleAfterHours)

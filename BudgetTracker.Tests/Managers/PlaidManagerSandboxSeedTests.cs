@@ -264,7 +264,7 @@ public class PlaidManagerSandboxSeedTests
         var result = await BuildSut().SeedSandboxAsync(UserId, months: 2);
 
         Assert.False(result.IsSuccess);
-        Assert.Equal("Could not refresh transactions right now. Please try again.", result.Error);
+        Assert.StartsWith("Your bank is linked, but its transactions didn't load.", result.Error);
         _itemAccessor.Verify(a => a.ReactivateAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
         _plaidAccessor.Verify(a => a.RemoveItemAsync("token-12", It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -421,10 +421,13 @@ public class PlaidManagerSandboxSeedTests
     }
 
     [Fact]
-    public async Task Seed_LinkThrowsAfterThePreviousWasDeactivated_StillBumps()
+    public async Task Seed_ThrowsAfterThePreviousWasDeactivated_StillBumps()
     {
-        // A failure before the new item is saved is handled inside the link; saving its first transactions is not.
-        _itemAccessor.Setup(a => a.GetAllActiveByUserIdAsync(UserId)).ReturnsAsync([Item(12, new DateTime(2026, 9, 20))]);
+        // The link reports its own failures; working out afterwards which item to keep can still throw.
+        _itemAccessor.SetupSequence(a => a.GetAllActiveByUserIdAsync(UserId))
+            .ReturnsAsync([Item(12, new DateTime(2026, 9, 20))])
+            .ReturnsAsync([])
+            .ThrowsAsync(new InvalidOperationException("db down"));
         ArrangeTakeOffline(12, AccessTokenLookup.Found("token-12"));
         ArrangeLinkSucceeds();
         _txnAccessor.Setup(a => a.UpsertImportedAsync(It.IsAny<int>(), It.IsAny<IEnumerable<Transaction>>()))
