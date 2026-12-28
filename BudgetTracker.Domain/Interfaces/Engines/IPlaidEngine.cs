@@ -82,11 +82,12 @@ public interface IPlaidEngine
     string ResolvePayee(PlaidTransactionDto dto);
 
     /// <summary>
-    /// Whether a Plaid transaction can be kept as a BudgetTracker <see cref="Transaction"/>. A $0 row carries
-    /// nothing to budget (and a transaction must never be $0), so the caller treats it like a Plaid removal.
+    /// Whether a Plaid transaction can be kept as a BudgetTracker <see cref="Transaction"/>. A row that comes to $0 in
+    /// whole cents carries nothing to budget (and a transaction must never be $0), so the caller treats it like a Plaid
+    /// removal.
     /// </summary>
     /// <param name="dto">Plaid's raw transaction record, from <c>added</c> or <c>modified</c>.</param>
-    /// <returns>False when the amount is zero.</returns>
+    /// <returns>False when the amount rounds to zero cents.</returns>
     bool IsImportable(PlaidTransactionDto dto);
 
     /// <summary>

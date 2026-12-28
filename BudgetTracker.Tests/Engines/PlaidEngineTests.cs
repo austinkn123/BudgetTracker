@@ -378,15 +378,19 @@ public class PlaidEngineTests
 
     // ── IsImportable: Plaid does send $0 rows (seen on a real Bank of America link) ─
 
-    [Fact]
-    public void IsImportable_ZeroAmount_ReturnsFalse()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.004)]   // numeric(18,2) stores 0.00, which CK_Transactions_NonZeroAmount rejects with the whole batch
+    [InlineData(-0.004)]
+    public void IsImportable_ZeroCents_ReturnsFalse(double amount)
     {
-        Assert.False(_sut.IsImportable(BuildPlaidDebit(amount: 0m)));
+        Assert.False(_sut.IsImportable(BuildPlaidDebit(amount: (decimal)amount)));
     }
 
     [Theory]
     [InlineData(0.01)]
     [InlineData(-0.01)]
+    [InlineData(0.005)]
     public void IsImportable_NonZeroAmount_ReturnsTrue(double amount)
     {
         Assert.True(_sut.IsImportable(BuildPlaidDebit(amount: (decimal)amount)));

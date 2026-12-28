@@ -196,7 +196,7 @@ public class PlaidEngine : IPlaidEngine
     }
 
     /// <inheritdoc />
-    public bool IsImportable(PlaidTransactionDto dto) => dto.Amount != 0;
+    public bool IsImportable(PlaidTransactionDto dto) => decimal.Round(dto.Amount, 2, MidpointRounding.AwayFromZero) != 0;
 
     /// <inheritdoc />
     public int? ResolveCategoryId(
