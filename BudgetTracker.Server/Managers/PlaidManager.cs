@@ -57,6 +57,8 @@ public class PlaidManager(
 
     private const string AlreadyLinkedMessage = "This institution is already linked. Disconnect it first if you want to link it again.";
     private const string LinkFailedMessage = "Could not link your bank. Please try again.";
+    private const string LinkedButNotSyncedMessage =
+        "Your bank is linked, but its transactions didn't load. Select Refresh all in Settings to try again.";
     private const string ReconnectMessage = "A bank connection needs to be reconnected. Disconnect it and link it again.";
     private const string LoginRequiredMessage = "A bank needs you to sign in again. Open Settings and click Reconnect.";
     private const string MissingIdentityMessage = "Authenticated user identity is missing";
@@ -320,7 +322,17 @@ public class PlaidManager(
         await dataVersion.BumpAsync(userId);
 
         // Initial sync (~30 days delivered automatically by Plaid via /transactions/sync with null cursor)
-        return await RunSyncAsync(userId, newPlaidItemId, accessToken, cursor: null, metadata.InstitutionName, allAccounts, accountSnapshots);
+        // The bank is saved whatever happens here, so a failure has to say that: linking again would only be refused.
+        try
+        {
+            var synced = await RunSyncAsync(userId, newPlaidItemId, accessToken, cursor: null, metadata.InstitutionName, allAccounts, accountSnapshots);
+            return synced.IsSuccess ? synced : Result<PlaidSyncSummary>.Failure(LinkedButNotSyncedMessage);
+        }
+        catch (Exception ex)
+        {
+            logger.OnDemandSyncFailed(ex, newPlaidItemId);
+            return Result<PlaidSyncSummary>.Failure(LinkedButNotSyncedMessage);
+        }
     }
 
     /// <inheritdoc />

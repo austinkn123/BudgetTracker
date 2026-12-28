@@ -252,6 +252,16 @@ describe('useLinkedAccounts', () => {
       expect(result.current.lastSync).toBeNull();
     });
 
+    it('refetches the banks when linking reports an error, since the bank may be saved without its rows', async () => {
+      apiMock.post.mockRejectedValue(new Error('Network Error'));
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+      const { result } = renderLinkedAccounts(queryClient);
+      await act(() => result.current.handleLinkSuccess('public-sandbox-token'));
+
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: PLAID_CONNECTIONS_QUERY_KEY });
+    });
+
     it('falls back to a generic message when the server sends no { error }', async () => {
       apiMock.post.mockRejectedValue(new Error('Network Error'));
 

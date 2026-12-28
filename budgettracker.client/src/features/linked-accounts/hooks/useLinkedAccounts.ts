@@ -146,6 +146,8 @@ export const useLinkedAccounts = (resume?: SavedPlaidLink | null): UseLinkedAcco
     },
     onError: (err) => {
       setErrorMessage(extractMessage(err, "Couldn't finish linking your bank. Please try again."));
+      // The bank can be saved even though its first import failed; refetch so it shows.
+      invalidateAfterSync();
     },
   });
 
