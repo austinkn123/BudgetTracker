@@ -123,17 +123,25 @@ public class CategoryRuleEngineTests
     }
 
     [Fact]
-    public void Should_CountTheRowsInTheRulesCategoryThatItWins()
+    public void Should_CountTheRowsInEachRulesCategoryThatItWins()
     {
         var uber = Rule("uber", id: 1, categoryId: 10);
+        var uberEats = Rule("uber eats", id: 2, categoryId: 20);
+        var unused = Rule("starbucks", id: 3, categoryId: 10);
         PayeeCategoryCount[] counts =
         [
             new("UBER TRIP", 10, 3),
-            new("UBER TRIP", 99, 2),   // a different category: the user filed these elsewhere
-            new("Lyft", 10, 4),        // the rule doesn't match
+            new("UBER TRIP", 99, 2),     // a different category: the user filed these elsewhere
+            new("UBER EATS 9", 20, 4),
+            new("UBER EATS 9", 10, 7),   // won by "uber eats", which files into 20: counted for neither
+            new("Lyft", 10, 4),          // no rule matches
         ];
 
-        Assert.Equal(3, _engine.CountMatched(uber, [uber], counts));
+        var matched = _engine.CountMatchedByRule([uber, uberEats, unused], counts);
+
+        Assert.Equal(3, matched[1]);
+        Assert.Equal(4, matched[2]);
+        Assert.False(matched.ContainsKey(3));
     }
 
     [Fact]

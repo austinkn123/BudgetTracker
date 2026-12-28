@@ -49,8 +49,11 @@ public class CategoryRuleEngine : ICategoryRuleEngine
         payees.Where(p => ReferenceEquals(FindMatch(p, allRules), rule)).ToList();
 
     /// <inheritdoc />
-    public int CountMatched(CategoryRule rule, IReadOnlyCollection<CategoryRule> allRules, IEnumerable<PayeeCategoryCount> counts) =>
-        counts.Where(c => c.CategoryId == rule.CategoryId && ReferenceEquals(FindMatch(c.Payee, allRules), rule)).Sum(c => c.Count);
+    public IReadOnlyDictionary<int, int> CountMatchedByRule(IReadOnlyCollection<CategoryRule> rules, IEnumerable<PayeeCategoryCount> counts) =>
+        counts.Select(c => (c.Count, c.CategoryId, Winner: FindMatch(c.Payee, rules)))
+            .Where(x => x.Winner is not null && x.CategoryId == x.Winner.CategoryId)
+            .GroupBy(x => x.Winner!.Id)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
 
     /// <inheritdoc />
     public int CountUncategorizedWon(CategoryRule rule, IReadOnlyCollection<CategoryRule> allRules, IEnumerable<PayeeCategoryCount> counts) =>

@@ -23,9 +23,10 @@ public class CategoryRuleManager(
     {
         var rules = await ruleAccessor.GetByUserIdAsync(userId);
         IReadOnlyList<PayeeCategoryCount> counts = rules.Count == 0 ? [] : await transactionAccessor.GetPayeeCategoryCountsAsync(userId);
+        var matched = engine.CountMatchedByRule(rules, counts);
 
         IReadOnlyList<CategoryRuleView> views = rules
-            .Select(r => new CategoryRuleView(r.Id, r.Pattern, r.MatchType, r.CategoryId, r.Category.Name, engine.CountMatched(r, rules, counts)))
+            .Select(r => new CategoryRuleView(r.Id, r.Pattern, r.MatchType, r.CategoryId, r.Category.Name, matched.GetValueOrDefault(r.Id)))
             .ToList();
         return Result<IReadOnlyList<CategoryRuleView>>.Success(views);
     }
