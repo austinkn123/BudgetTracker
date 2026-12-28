@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { categoryRuleService } from '../../../shared/services/categoryRule.service';
 import type { CategoryRule, CategoryRuleRequest } from '../../../shared/types/api';
+import { LEDGER_QUERY_KEYS } from '../../../shared/utils/ledgerQueries';
 
 export const categoryRulesKey = ['category-rules'] as const;
 
@@ -43,13 +44,12 @@ export const useCategoryRuleMutations = () => {
   const queryClient = useQueryClient();
   const invalidate = (keys: string[]) =>
     Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
-  // Filing existing rows moves the ledger, the summary's uncategorized count, and every figure summed by category.
-  const ledgerKeys = ['transactions', 'budget-analysis', 'cash-flow', 'money-map'];
 
   const create = useMutation({
     mutationFn: (rule: CategoryRuleRequest) => categoryRuleService.create(rule),
+    // Filing existing rows moves the ledger, the summary's uncategorized count, and every figure summed by category.
     onSuccess: (created) =>
-      invalidate(created.appliedCount > 0 ? [categoryRulesKey[0], ...ledgerKeys] : [categoryRulesKey[0]]),
+      invalidate(created.appliedCount > 0 ? [categoryRulesKey[0], ...LEDGER_QUERY_KEYS] : [categoryRulesKey[0]]),
   });
 
   const update = useMutation({

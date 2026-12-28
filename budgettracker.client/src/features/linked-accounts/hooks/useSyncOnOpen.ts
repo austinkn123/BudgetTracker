@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { plaidService } from '../../../shared/services/plaid.service';
+import { invalidateLedgerQueries } from '../../../shared/utils/ledgerQueries';
 import { PLAID_CONNECTIONS_QUERY_KEY } from './usePlaidConnections';
 
 /**
@@ -26,9 +27,7 @@ export const useSyncOnOpen = () => {
     onSettled: () => void queryClient.invalidateQueries({ queryKey: PLAID_CONNECTIONS_QUERY_KEY }),
     onSuccess: (summary) => {
       if (summary.inserted + summary.updated + summary.removed > 0) {
-        void queryClient.invalidateQueries({ queryKey: ['transactions'] });
-        void queryClient.invalidateQueries({ queryKey: ['budget-analysis'] });
-        void queryClient.invalidateQueries({ queryKey: ['cash-flow'] });
+        void invalidateLedgerQueries(queryClient);
       }
     },
     // Deliberately silent; see the doc comment above.

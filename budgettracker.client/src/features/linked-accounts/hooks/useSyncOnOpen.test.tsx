@@ -86,17 +86,19 @@ describe('useSyncOnOpen', () => {
     ['inserted', { inserted: 3 }],
     ['updated', { updated: 1 }],
     ['removed', { removed: 2 }],
-  ])('invalidates transactions and budget-analysis when %s > 0', async (_label, overrides) => {
+  ])('refreshes every figure that reads transactions when %s > 0', async (_label, overrides) => {
     syncMock.mockResolvedValue(summary(overrides));
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
 
     renderHook(() => useSyncOnOpen(), { wrapper: createQueryWrapper(queryClient) });
 
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(5));
     const keys = invalidatedKeys(invalidate);
     expect(keys).toContainEqual(['transactions']);
     expect(keys).toContainEqual(['budget-analysis']);
     expect(keys).toContainEqual(['cash-flow']);
+    // Home's normal month and the bills ahead.
+    expect(keys).toContainEqual(['money-map']);
   });
 
   it('swallows a sync error without retrying or rendering an error, but refreshes connections', async () => {

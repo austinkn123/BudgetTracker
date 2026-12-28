@@ -221,6 +221,10 @@ describe('useLinkedAccounts', () => {
       await waitFor(() =>
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] }),
       );
+      // Every figure built from them, on Home and Budget too.
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['money-map'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['budget-analysis'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cash-flow'] });
     });
 
     it('clears disconnectingItemId and reports an error when the delete fails', async () => {

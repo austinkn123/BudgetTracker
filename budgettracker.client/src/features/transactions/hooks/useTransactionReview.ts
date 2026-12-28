@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { transactionService } from '../../../shared/services/transaction.service';
 import type { Transaction } from '../../../shared/types/api';
+import { invalidateLedgerQueries } from '../../../shared/utils/ledgerQueries';
 
 /**
  * Selection + categorisation for the review list. Categorising through the edit dialog one row
@@ -39,9 +40,7 @@ export const useTransactionReview = (
 
   const invalidate = useCallback(() => {
     // Every filtered slice is a separate cache entry, so invalidate the whole family.
-    queryClient.invalidateQueries({ queryKey: ['transactions'] });
-    queryClient.invalidateQueries({ queryKey: ['budget-analysis'] });
-    queryClient.invalidateQueries({ queryKey: ['cash-flow'] });
+    void invalidateLedgerQueries(queryClient);
   }, [queryClient]);
 
   const categorizeMutation = useMutation({
