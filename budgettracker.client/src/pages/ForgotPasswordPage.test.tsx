@@ -13,9 +13,9 @@ vi.mock('../auth/useAuth', () => ({
   useAuth: () => ({ forgotPassword, confirmForgotPassword, signInEndingOtherSessions, confirmMfa, signOutEverywhere }),
 }));
 
-const renderForgot = () =>
+const renderForgot = (state?: { email: string }) =>
   render(
-    <MemoryRouter initialEntries={['/forgot']}>
+    <MemoryRouter initialEntries={[{ pathname: '/forgot', state }]}>
       <Routes>
         <Route path="/forgot" element={<ForgotPasswordPage />} />
         <Route path="/" element={<p>Home</p>} />
@@ -109,5 +109,11 @@ describe('ForgotPasswordPage', () => {
 
     expect(await screen.findByText('New code sent to me@example.com')).toBeInTheDocument();
     expect(forgotPassword).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts with the email sign-up sent it', async () => {
+    renderForgot({ email: 'pending@example.com' });
+
+    expect(screen.getByLabelText('Email')).toHaveValue('pending@example.com');
   });
 });

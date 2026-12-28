@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, Button, Input } from '../shared/components/ui';
@@ -19,8 +19,13 @@ type Step = 'request' | 'reset' | 'mfa';
 
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
+/**
+ * Reset a forgotten password. Sign-up sends an account that was never confirmed here, with its email in the route
+ * state, so it gets a password nobody else knows.
+ */
 const ForgotPasswordPage = () => {
   const navigate = useNavigate();
+  const startEmail = (useLocation().state as { email?: string } | null)?.email ?? '';
   const { forgotPassword, confirmForgotPassword, signInEndingOtherSessions, confirmMfa, signOutEverywhere } =
     useAuth();
   const [step, setStep] = useState<Step>('request');
@@ -32,7 +37,7 @@ const ForgotPasswordPage = () => {
   const requestForm = useForm<ForgotPasswordFormData>({
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: {
-      email: '',
+      email: startEmail,
     },
   });
 

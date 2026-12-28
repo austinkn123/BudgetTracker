@@ -19,13 +19,15 @@ const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? er
 /**
  * Create an account, then enter the code Cognito emails. The login page also sends an account that
  * was never confirmed here, with its email in the route state and no password, so it signs in after.
+ * An email whose account was never confirmed gets a new code here, then goes on to reset its password.
  */
 const SignUpPage = () => {
   const navigate = useNavigate();
   const { signUp, confirmSignUp, resendSignUpCode, signIn } = useAuth();
   const pendingEmail = (useLocation().state as { email?: string } | null)?.email;
-  // The password is kept only to sign straight in once the code is accepted.
-  const [account, setAccount] = useState<{ email: string; password?: string } | null>(
+  // The password is kept only to sign straight in once the code is accepted. mustReset: an account that existed
+  // unconfirmed, whose password may be someone else's, so confirming it leads to a password reset.
+  const [account, setAccount] = useState<{ email: string; password?: string; mustReset?: boolean } | null>(
     pendingEmail ? { email: pendingEmail } : null,
   );
   const [error, setError] = useState<string | null>(null);
@@ -58,8 +60,12 @@ const SignUpPage = () => {
 
   const onCreate = detailsForm.handleSubmit(({ email, password }) =>
     run(async () => {
-      await signUp(email, password);
-      setAccount({ email, password });
+      if ((await signUp(email, password)) === 'created') {
+        setAccount({ email, password });
+        return;
+      }
+      setAccount({ email, mustReset: true });
+      setNotice('This email has an account that was never confirmed, so we sent it a new code. Next you will choose a new password.');
     }, "Couldn't create your account. Please try again."),
   );
 
@@ -67,6 +73,10 @@ const SignUpPage = () => {
     run(async () => {
       if (!account) return;
       await confirmSignUp(account.email, code);
+      if (account.mustReset) {
+        navigate('/forgot', { replace: true, state: { email: account.email } });
+        return;
+      }
       if (!account.password) {
         navigate('/login', { replace: true });
         return;

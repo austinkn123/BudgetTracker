@@ -141,12 +141,20 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
   };
 
-  const handleSignUp = async (email: string, password: string) => {
+  const handleSignUp = async (email: string, password: string): Promise<'created' | 'unconfirmed'> => {
     try {
       await signUp({ username: email, password, options: { userAttributes: { email } } });
+      return 'created';
     } catch (error) {
       const err = error as Error;
       if (err.name === 'UsernameExistsException') {
+        // An account nobody confirmed (a lost code, or someone else using this email) can't sign in or reset its
+        // password, so send it a new code. Cognito refuses one for a confirmed account.
+        const unconfirmed = await resendSignUpCode({ username: email }).then(
+          () => true,
+          () => false,
+        );
+        if (unconfirmed) return 'unconfirmed';
         throw new Error('An account with this email already exists. Sign in instead.');
       }
       throw new Error(err.message || 'Sign up failed');

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { confirmSignIn, fetchAuthSession, getCurrentUser, signIn, signOut } from 'aws-amplify/auth';
+import { confirmSignIn, fetchAuthSession, getCurrentUser, resendSignUpCode, signIn, signOut, signUp } from 'aws-amplify/auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearUserStorage, USER_STORAGE_KEYS } from '../shared/utils/userStorage';
@@ -17,6 +17,8 @@ vi.mock('aws-amplify/auth', () => ({
   signOut: vi.fn(),
   resetPassword: vi.fn(),
   confirmResetPassword: vi.fn(),
+  signUp: vi.fn(),
+  resendSignUpCode: vi.fn(),
 }));
 
 const hub = vi.hoisted(() => ({ emit: (() => {}) as (event: string) => void }));
@@ -251,6 +253,33 @@ describe('AuthProvider after a password reset', () => {
     await act(() => result.current.signOutEverywhere());
 
     expect(signOut).toHaveBeenCalledWith({ global: true });
+  });
+});
+
+describe('AuthProvider signUp with an email that already has an account', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getCurrentUser).mockRejectedValueOnce(new Error('No current user'));
+    vi.mocked(signUp).mockRejectedValue(amplifyError('UsernameExistsException', 'User already exists'));
+  });
+
+  it('sends a never-confirmed account a new code', async () => {
+    vi.mocked(resendSignUpCode).mockResolvedValue({} as never);
+    const { result } = await renderAuth();
+
+    await expect(result.current.signUp('me@example.com', 'Hunter22!')).resolves.toBe('unconfirmed');
+    expect(resendSignUpCode).toHaveBeenCalledWith({ username: 'me@example.com' });
+  });
+
+  it('says to sign in when the account is already confirmed', async () => {
+    vi.mocked(resendSignUpCode).mockRejectedValue(
+      amplifyError('InvalidParameterException', 'User is already confirmed.'),
+    );
+    const { result } = await renderAuth();
+
+    await expect(result.current.signUp('me@example.com', 'Hunter22!')).rejects.toThrow(
+      'An account with this email already exists. Sign in instead.',
+    );
   });
 });
 

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SignUpPage from './SignUpPage';
@@ -13,6 +13,8 @@ vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ signUp, confirmSignUp, res
 const isSignUpOpen = vi.fn();
 vi.mock('../shared/services/user.service', () => ({ userService: { isSignUpOpen: () => isSignUpOpen() } }));
 
+const ForgotProbe = () => <p>Reset for {(useLocation().state as { email: string }).email}</p>;
+
 const renderSignUp = (state?: { email: string }) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -21,6 +23,7 @@ const renderSignUp = (state?: { email: string }) =>
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/" element={<p>Home</p>} />
           <Route path="/login" element={<p>Login</p>} />
+          <Route path="/forgot" element={<ForgotProbe />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -50,7 +53,7 @@ describe('SignUpPage', () => {
 
   it('creates the account, confirms the emailed code and signs straight in', async () => {
     const user = userEvent.setup();
-    signUp.mockResolvedValue(undefined);
+    signUp.mockResolvedValue('created');
     confirmSignUp.mockResolvedValue(undefined);
     signIn.mockResolvedValue({ step: 'done' });
     renderSignUp();
@@ -99,6 +102,23 @@ describe('SignUpPage', () => {
 
     expect(await screen.findByText('Login')).toBeInTheDocument();
     await waitFor(() => expect(confirmSignUp).toHaveBeenCalledWith('pending@example.com', '654321'));
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('confirms an email that was never confirmed, then sends it to choose a new password', async () => {
+    const user = userEvent.setup();
+    signUp.mockResolvedValue('unconfirmed');
+    confirmSignUp.mockResolvedValue(undefined);
+    renderSignUp();
+
+    await fillDetails(user);
+    expect(await screen.findByText(/never confirmed, so we sent it a new code/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('6-digit code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Confirm account' }));
+
+    expect(await screen.findByText('Reset for new@example.com')).toBeInTheDocument();
+    expect(confirmSignUp).toHaveBeenCalledWith('new@example.com', '123456');
+    // Someone else may have set that password, so it is never used to sign in.
     expect(signIn).not.toHaveBeenCalled();
   });
 });

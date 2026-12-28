@@ -20,8 +20,11 @@ export type AuthContextType = {
   signIn: (email: string, password: string) => Promise<SignInResult>;
   /** Submit the 6-digit authenticator code for the sign-in that signIn started. */
   confirmMfa: (code: string) => Promise<void>;
-  /** Create the account; Cognito emails a 6-digit code to confirm it. */
-  signUp: (email: string, password: string) => Promise<void>;
+  /**
+   * Create the account; Cognito emails a 6-digit code to confirm it. 'unconfirmed' means the email already had an
+   * account that was never confirmed: a new code went to it, and its password must be reset once it is confirmed.
+   */
+  signUp: (email: string, password: string) => Promise<'created' | 'unconfirmed'>;
   confirmSignUp: (email: string, code: string) => Promise<void>;
   resendSignUpCode: (email: string) => Promise<void>;
   forgotPassword: (email: string) => Promise<{ deliveryMedium: string }>;
