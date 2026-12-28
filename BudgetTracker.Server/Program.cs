@@ -124,6 +124,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddOutputCache();
 
 // JWT Bearer authentication for Cognito
 var cognitoConfig = builder.Configuration.GetSection("Cognito");
@@ -198,6 +199,8 @@ if (!isLambda)
 app.UseAuthentication();
 app.UseBudgetTrackerRequestUser();
 app.UseAuthorization();
+// After authorization, so a cached answer is never served past it. Only anonymous 200 GETs are cached by default.
+app.UseOutputCache();
 
 // AddOpenApi documents every endpoint on its own since .NET 10; WithOpenApi() is deprecated (ASPDEPR002).
 var apiGroup = app.MapGroup("/api")
