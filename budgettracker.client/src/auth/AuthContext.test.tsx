@@ -194,6 +194,66 @@ describe('AuthProvider TOTP MFA', () => {
   });
 });
 
+describe('AuthProvider after a password reset', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getCurrentUser).mockRejectedValueOnce(new Error('No current user'));
+    vi.mocked(fetchAuthSession).mockResolvedValue({
+      tokens: { idToken: { toString: () => 'id-token' } },
+    } as never);
+    vi.mocked(getCurrentUser).mockResolvedValue({
+      username: 'user-1',
+      userId: 'user-1',
+      signInDetails: { loginId: 'me@example.com' },
+    });
+    vi.mocked(signOut).mockResolvedValue();
+  });
+
+  it('signs in, signs out everywhere, then signs back in', async () => {
+    vi.mocked(signIn).mockResolvedValue({ isSignedIn: true, nextStep: { signInStep: 'DONE' } });
+    const { result } = await renderAuth();
+
+    let step: unknown;
+    await act(async () => {
+      step = await result.current.signInEndingOtherSessions('me@example.com', 'NewPass1!');
+    });
+
+    expect(step).toEqual({ step: 'done' });
+    expect(signOut).toHaveBeenCalledWith({ global: true });
+    expect(signIn).toHaveBeenCalledTimes(2);
+    const [first, second] = vi.mocked(signIn).mock.invocationCallOrder;
+    const [signOutAt] = vi.mocked(signOut).mock.invocationCallOrder;
+    expect(first).toBeLessThan(signOutAt);
+    expect(signOutAt).toBeLessThan(second);
+    expect(result.current.isAuthenticated).toBe(true);
+  });
+
+  it('stops at the authenticator code without signing out', async () => {
+    vi.mocked(signIn).mockResolvedValue({
+      isSignedIn: false,
+      nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_TOTP_CODE' },
+    } as never);
+    const { result } = await renderAuth();
+
+    let step: unknown;
+    await act(async () => {
+      step = await result.current.signInEndingOtherSessions('me@example.com', 'NewPass1!');
+    });
+
+    expect(step).toEqual({ step: 'totp' });
+    expect(signOut).not.toHaveBeenCalled();
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out every session on request', async () => {
+    const { result } = await renderAuth();
+
+    await act(() => result.current.signOutEverywhere());
+
+    expect(signOut).toHaveBeenCalledWith({ global: true });
+  });
+});
+
 describe('AuthProvider clearing the last person\'s data', () => {
   const STORED = Object.values(USER_STORAGE_KEYS);
 

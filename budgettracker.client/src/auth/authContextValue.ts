@@ -26,6 +26,10 @@ export type AuthContextType = {
   resendSignUpCode: (email: string) => Promise<void>;
   forgotPassword: (email: string) => Promise<{ deliveryMedium: string }>;
   confirmForgotPassword: (email: string, code: string, newPassword: string) => Promise<void>;
+  /** Sign in after a reset and end every other session; an authenticator account stops at its code step. */
+  signInEndingOtherSessions: (email: string, password: string) => Promise<SignInResult>;
+  /** Sign out here and end every session the account has elsewhere. */
+  signOutEverywhere: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 

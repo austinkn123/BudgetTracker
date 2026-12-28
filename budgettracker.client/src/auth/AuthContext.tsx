@@ -209,6 +209,18 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
   };
 
+  const handleSignOutEverywhere = () => signOut({ global: true });
+
+  // Cognito keeps sessions from before a reset working, so someone already signed in would stay in. Ending them needs
+  // a signed-in user: sign in, sign out everywhere, then sign back in.
+  const handleSignInEndingOtherSessions = async (email: string, password: string): Promise<SignInResult> => {
+    const first = await handleSignIn(email, password);
+    // An authenticator account: the page signs out everywhere once the code is in.
+    if (first.step !== 'done') return first;
+    await handleSignOutEverywhere();
+    return handleSignIn(email, password);
+  };
+
   const handleSignOut = async () => {
     try {
       await signOut();
@@ -232,6 +244,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     resendSignUpCode: handleResendSignUpCode,
     forgotPassword: handleForgotPassword,
     confirmForgotPassword: handleConfirmForgotPassword,
+    signInEndingOtherSessions: handleSignInEndingOtherSessions,
+    signOutEverywhere: handleSignOutEverywhere,
     signOut: handleSignOut,
   };
 
