@@ -55,7 +55,8 @@ const BudgetTable = ({ lines, months, income, plan, actual }: BudgetTableProps) 
                   {group.label}
                   {planned > 0 && (
                     <span className="font-normal normal-case tracking-normal text-ink-muted">
-                      {currency.format(planned)} · {Math.round((planned / income) * 100)}% of pay
+                      {currency.format(planned)}
+                      {income > 0 && ` · ${Math.round((planned / income) * 100)}% of pay`}
                     </span>
                   )}
                 </span>

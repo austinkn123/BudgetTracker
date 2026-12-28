@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CashFlowQuery, PlaidConnectionView, PlanPerformance } from '../../../shared/types/api';
+import type { CashFlowQuery, MoneyMap, PlaidConnectionView, PlanPerformance } from '../../../shared/types/api';
 import { CHASE } from '../../../test/plaidFixtures';
 import MoneyMapPage from './MoneyMapPage';
 
@@ -10,6 +10,7 @@ const asked = vi.hoisted(() => ({ analysis: [] as { from: Date; to: Date }[], ca
 const state = vi.hoisted(() => ({
   planMonth: undefined as PlanPerformance | undefined,
   connections: { data: [] as PlaidConnectionView[], isSuccess: false },
+  map: undefined as MoneyMap | undefined,
 }));
 
 const pending = { data: undefined, isPending: true, error: null, refetch: () => undefined, isFetching: false };
@@ -26,7 +27,7 @@ vi.mock('../../cash-flow/hooks/useCashFlow', () => ({
     return pending;
   },
 }));
-vi.mock('../hooks/useMoneyMap', () => ({ useMoneyMap: () => pending }));
+vi.mock('../hooks/useMoneyMap', () => ({ useMoneyMap: () => (state.map ? { ...pending, data: state.map, isPending: false } : pending) }));
 vi.mock('../../linked-accounts/hooks/useSyncOnOpen', () => ({ useSyncOnOpen: () => undefined }));
 vi.mock('../../linked-accounts/hooks/usePlaidConnections', () => ({ usePlaidConnections: () => state.connections }));
 vi.mock('../../linked-accounts/components/ReconnectAlert', () => ({ default: () => null }));
@@ -120,5 +121,42 @@ describe('Home this month', () => {
     renderHome();
 
     expect(screen.getByRole('heading', { name: "You're cruising in December" })).toBeInTheDocument();
+  });
+});
+
+describe('Home normal month', () => {
+  const map: MoneyMap = {
+    planName: 'My budget',
+    from: '2026-09-29T00:00:00',
+    to: '2026-12-28T00:00:00',
+    months: 12,
+    monthsAveraged: 3,
+    plannedIncomeMonthly: 5000,
+    actualIncomeMonthly: 5000,
+    lines: [
+      {
+        categoryId: 1, name: 'Rent', bucket: 'Core', cadence: 'Monthly', planMonthly: 1500, actualMonthly: 1500,
+        topPayees: [], notes: null,
+      },
+    ],
+    upcoming: [],
+  };
+  afterEach(() => {
+    state.map = undefined;
+  });
+
+  it('names the months it really averages, everywhere on the page', () => {
+    state.map = map;
+    renderHome();
+
+    expect(screen.getByText(/on average over the last 3 months/)).toBeInTheDocument();
+    expect(screen.queryByText(/over the last 12 months/)).not.toBeInTheDocument();
+  });
+
+  it('shows no share of income when there is no income, rather than "Infinity%"', () => {
+    state.map = { ...map, plannedIncomeMonthly: 0, actualIncomeMonthly: 0 };
+    renderHome();
+
+    expect(screen.queryByText(/Infinity|NaN/)).not.toBeInTheDocument();
   });
 });
