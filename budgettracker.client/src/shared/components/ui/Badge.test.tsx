@@ -43,5 +43,15 @@ describe('Badge', () => {
 
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Tag' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the two actions as separate buttons, since a button cannot hold another', () => {
+    const { container } = render(<Badge label="Tag" onClick={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(container.querySelector('button button')).toBeNull();
   });
 });
