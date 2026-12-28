@@ -55,6 +55,28 @@ public class CategoryEngineTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    [InlineData("TRAVEL")]
+    public void Should_ReturnNull_When_NoOtherCategoryHasTheMapping(string? mapping)
+    {
+        Assert.Null(_engine.ValidateMappingIsUnique(mapping, [Mapped("Food", "FOOD_AND_DRINK"), Mapped("Fun", null)]));
+    }
+
+    [Theory]
+    [InlineData("FOOD_AND_DRINK")]
+    [InlineData(" FOOD_AND_DRINK ")]
+    public void Should_NameTheCategoryThatHasTheMapping_When_ItIsTaken(string mapping)
+    {
+        var error = _engine.ValidateMappingIsUnique(mapping, [Mapped("Fun", null), Mapped("Food", "FOOD_AND_DRINK")]);
+
+        Assert.Equal("\"Food\" already gets those imports automatically. Choose \"No automatic mapping\" there first, or pick another option here.", error);
+    }
+
+    private static BudgetTracker.Domain.Models.Category Mapped(string name, string? mapping) =>
+        new() { Name = name, PlaidCategoryPrimary = mapping };
+
+    [Theory]
     [InlineData("Transfer", true)]
     [InlineData("Savings", false)]
     public void Should_AcceptTransferCategoryType(string categoryType, bool valid)

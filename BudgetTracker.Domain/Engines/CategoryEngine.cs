@@ -40,6 +40,20 @@ public class CategoryEngine : ICategoryEngine
     public string DuplicateNameError(string name) => $"A category named \"{name}\" already exists";
 
     /// <inheritdoc />
+    public string? ValidateMappingIsUnique(string? mapping, IEnumerable<Category> otherCategories)
+    {
+        ArgumentNullException.ThrowIfNull(otherCategories);
+
+        if (string.IsNullOrWhiteSpace(mapping))
+            return null;
+
+        var holder = otherCategories.FirstOrDefault(c => c.PlaidCategoryPrimary == mapping.Trim());
+        return holder is null
+            ? null
+            : $"\"{holder.Name}\" already gets those imports automatically. Choose \"No automatic mapping\" there first, or pick another option here.";
+    }
+
+    /// <inheritdoc />
     public string InUseError() =>
         "This category still has transactions or budget plan lines. Move them to another category, then delete it.";
 }
