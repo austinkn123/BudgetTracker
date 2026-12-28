@@ -23,10 +23,13 @@ using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
-
 // Lambda sets AWS_LAMBDA_FUNCTION_NAME; locally it is absent and the app runs as a normal Kestrel host.
 var isLambda = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AWS_LAMBDA_FUNCTION_NAME"));
+
+// The gitignored home of local secrets. Never read on Lambda, where secrets come from SSM, so a copy that slipped
+// into a package can't fill in a setting such as Webull:OwnerUserId.
+if (!isLambda)
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
 if (isLambda)
 {
