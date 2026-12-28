@@ -26,6 +26,8 @@ public class CategoryRuleManagerTests
         _categories.Setup(c => c.GetByIdForUserAsync(Salary.Id, UserId)).ReturnsAsync(Salary);
         _categories.Setup(c => c.GetByIdForUserAsync(It.Is<int>(id => id != Coffee.Id && id != Salary.Id), UserId)).ReturnsAsync((Category?)null);
         _dataVersion.Setup(d => d.BumpAsync(UserId)).Callback(() => _calls.Add("bump")).ReturnsAsync(true);
+        // Create counts the user's rules first; tests that need rules set up their own.
+        _rules.Setup(r => r.GetByUserIdAsync(UserId)).ReturnsAsync([]);
     }
 
     private CategoryRuleManager BuildSut() =>
@@ -64,6 +66,18 @@ public class CategoryRuleManagerTests
     }
 
     // --- Create ---
+
+    [Fact]
+    public async Task Should_RefuseANewRuleAtTheLimit_WithoutWriting()
+    {
+        _rules.Setup(r => r.GetByUserIdAsync(UserId))
+            .ReturnsAsync(Enumerable.Range(1, 500).Select(i => Stored(i, $"payee {i}", Coffee)).ToList());
+
+        var result = await BuildSut().CreateAsync(Rule("uber"), applyToExisting: false);
+
+        Assert.Equal("You can have up to 500 rules. Delete one to add another.", result.Error);
+        _rules.Verify(r => r.CreateAsync(It.IsAny<CategoryRule>()), Times.Never);
+    }
 
     [Fact]
     public async Task Should_RejectAnInvalidRule_WithoutWriting()

@@ -23,4 +23,7 @@ public interface ICategoryEngine
     /// <summary>The message shown when a category cannot be deleted because rows still reference it.</summary>
     /// <returns>The "in use" failure message.</returns>
     string InUseError();
+
+    /// <summary>Why a user with <paramref name="existingCount"/> categories can't add another, or null when they can.</summary>
+    string? CategoryLimitError(int existingCount);
 }

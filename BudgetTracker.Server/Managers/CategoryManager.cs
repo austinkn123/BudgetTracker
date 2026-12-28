@@ -43,7 +43,7 @@ public class CategoryManager(
             return Result<int>.Failure(error);
 
         var otherNames = await accessor.GetOtherNamesAsync(category.UserId, excludeCategoryId: 0);
-        var duplicateError = engine.ValidateNameIsUnique(category.Name, otherNames);
+        var duplicateError = engine.CategoryLimitError(otherNames.Count) ?? engine.ValidateNameIsUnique(category.Name, otherNames);
         if (duplicateError is not null)
             return Result<int>.Failure(duplicateError);
 

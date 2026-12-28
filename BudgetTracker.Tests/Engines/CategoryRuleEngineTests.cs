@@ -145,6 +145,13 @@ public class CategoryRuleEngineTests
     }
 
     [Fact]
+    public void Should_AllowNewRulesUpTo500()
+    {
+        Assert.Null(_engine.RuleLimitError(499));
+        Assert.Equal("You can have up to 500 rules. Delete one to add another.", _engine.RuleLimitError(500));
+    }
+
+    [Fact]
     public void Should_CountUncategorizedRowsTheRuleWouldFile()
     {
         var uber = Rule("uber", id: 1, categoryId: 10);

@@ -50,6 +50,9 @@ public class CategoryRuleManager(
     {
         if (await ValidateAsync(rule) is { } error)
             return Result<CategoryRuleCreated>.Failure(error);
+        // ponytail: two creates at once can pass this together and land one over the limit; a soft cap is enough.
+        if (engine.RuleLimitError((await ruleAccessor.GetByUserIdAsync(rule.UserId)).Count) is { } limitError)
+            return Result<CategoryRuleCreated>.Failure(limitError);
 
         int id;
         try

@@ -32,6 +32,9 @@ public interface ICategoryRuleEngine
     /// </summary>
     IReadOnlyDictionary<int, int> CountMatchedByRule(IReadOnlyCollection<CategoryRule> rules, IEnumerable<PayeeCategoryCount> counts);
 
+    /// <summary>Why a user with <paramref name="existingCount"/> rules can't add another, or null when they can.</summary>
+    string? RuleLimitError(int existingCount);
+
     /// <summary>Uncategorized rows whose payee the rule wins: what "also apply to existing" would file.</summary>
     int CountUncategorizedWon(CategoryRule rule, IReadOnlyCollection<CategoryRule> allRules, IEnumerable<PayeeCategoryCount> counts);
 

@@ -8,6 +8,10 @@ public class CategoryRuleEngine : ICategoryRuleEngine
 {
     private const int MaxPatternLength = 255;
 
+    // Every rule is checked against every payee when rules are listed, previewed, applied and on each bank sync, so an
+    // unbounded count would let one account run the API into its timeout. Far above what anyone files by hand.
+    private const int MaxRulesPerUser = 500;
+
     /// <inheritdoc />
     public string NormalizePattern(string? pattern) => pattern?.Trim() ?? string.Empty;
 
@@ -54,6 +58,10 @@ public class CategoryRuleEngine : ICategoryRuleEngine
             .Where(x => x.Winner is not null && x.CategoryId == x.Winner.CategoryId)
             .GroupBy(x => x.Winner!.Id)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
+
+    /// <inheritdoc />
+    public string? RuleLimitError(int existingCount) =>
+        existingCount >= MaxRulesPerUser ? $"You can have up to {MaxRulesPerUser} rules. Delete one to add another." : null;
 
     /// <inheritdoc />
     public int CountUncategorizedWon(CategoryRule rule, IReadOnlyCollection<CategoryRule> allRules, IEnumerable<PayeeCategoryCount> counts) =>

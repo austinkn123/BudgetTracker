@@ -39,6 +39,17 @@ public class CategoryManagerTests
     };
 
     [Fact]
+    public async Task Create_AtTheLimit_ReturnsLimitErrorAndDoesNotPersist()
+    {
+        _accessor.Setup(a => a.GetOtherNamesAsync(5, 0)).ReturnsAsync(Enumerable.Range(1, 200).Select(i => $"Category {i}").ToList());
+
+        var result = await BuildSut().CreateAsync(new Category { UserId = 5, Name = "Pets", CategoryType = "Expense" });
+
+        Assert.Equal("You can have up to 200 categories. Delete one to add another.", result.Error);
+        _accessor.Verify(a => a.CreateAsync(It.IsAny<Category>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Update_OmittedPlaidMapping_PreservesExistingMapping()
     {
         // The category form PUTs only {id, userId, name, categoryType}. Treating that missing value
