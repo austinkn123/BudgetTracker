@@ -1,0 +1,240 @@
+# Deploys main to prod with nobody's PC involved: Neon migrations, then the Lambda, then the Cloudflare Worker.
+# Start it from the Actions tab. `build` has no credentials. `deploy` waits for approval on the `production`
+# environment, which is also the only thing the AWS role trusts and the only place the Cloudflare token is stored.
+# Setup, and what to do when it refuses: deploy/README.md, "Deploying from GitHub".
+#
+# The repo is public, so these logs are too. Never print a connection string, an address or a stack parameter.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  build:
+    name: Check and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      # Actions are pinned to commits here, and nothing is restored from a cache: this build goes to prod.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A job that names an environment GitHub doesn't have creates it, unprotected. So check the approval is there first.
+      - name: Refuse unless main is green and prod needs an approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          api="repos/$GITHUB_REPOSITORY"
+
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Only main can be deployed, not $GITHUB_REF."
+
+          ci=$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push" \
+            --jq '.workflow_runs[0] | .conclusion // .status // "not run"')
+          [ "$ci" = success ] || fail "CI has to pass on this commit first. It is: $ci."
+
+          environment=$(gh api "$api/environments/production") || fail "There is no production environment yet."
+          jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)' \
+            <<<"$environment" >/dev/null || fail "The production environment has no required reviewer."
+          jq -e '.deployment_branch_policy != null' <<<"$environment" >/dev/null ||
+            fail "The production environment accepts any branch. Limit it to main."
+          jq -e '.can_admins_bypass != true' <<<"$environment" >/dev/null ||
+            fail "The production environment lets administrators skip the approval."
+
+      - name: Describe what would ship
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')
+          deploy/what-ships.sh "$last" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      # Not secrets: they are in the public JavaScript either way. appsettings.json is their source.
+      - name: Client settings
+        run: |
+          jq -r '.Cognito | "VITE_COGNITO_REGION=\(.Region)",
+            "VITE_COGNITO_USER_POOL_ID=\(.UserPoolId)",
+            "VITE_COGNITO_USER_POOL_CLIENT_ID=\(.ClientId)"' \
+            BudgetTracker.Server/appsettings.json > budgettracker.client/.env.production.local
+
+      # Packaging also builds the client into budgettracker.client/dist, which the Worker serves.
+      - name: Package the Lambda and the client
+        run: |
+          npm ci --prefix budgettracker.client
+          dotnet tool restore
+          dotnet lambda package -pl BudgetTracker.Server -c Release -f net10.0 --function-architecture arm64 \
+            --msbuild-parameters "--self-contained true -p:LambdaCustomRuntime=true -p:DebugType=None" \
+            --output-package "$PWD/deploy/artifacts/budgettracker.zip"
+
+      # One executable holding every migration, so the job with the database password doesn't need the source or the SDK.
+      - name: Package the migrations
+        run: |
+          dotnet ef migrations bundle --project BudgetTracker.Domain --startup-project BudgetTracker.Server \
+            --self-contained -r linux-x64 --output deploy/artifacts/efbundle
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: |
+            deploy/artifacts/
+            budgettracker.client/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy to prod
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write # signs in to AWS
+    env:
+      AWS_REGION: us-east-2
+      SAM_CLI_TELEMETRY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+
+      # An approval can sit for days. Approving an old run after a newer one shipped would roll prod back.
+      - name: Refuse to replace a newer deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          last=$(gh api "$api/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')
+          [ -n "$last" ] || exit 0
+          order=$(gh api "$api/compare/$last...$GITHUB_SHA" --jq .status)
+          if [ "$order" != ahead ] && [ "$order" != identical ]; then
+            echo "::error::Prod already runs a newer commit. Start a new deploy from main."
+            exit 1
+          fi
+
+      - name: Check the environment's secrets are set
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          for name in APP_URL AWS_DEPLOY_ROLE_ARN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN; do
+            [ -n "${!name}" ] || { echo "::error::The production environment has no $name secret."; missing=1; }
+          done
+          [ -z "${missing:-}" ]
+
+      - name: Install Wrangler
+        run: npm ci --prefix deploy/cloudflare --ignore-scripts
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      # Uploads the package and has AWS list the changes, without making them. SAM keeps the current value of every
+      # stack parameter that samconfig.toml doesn't set, such as the alert email. The types are the ones the role can
+      # update (deploy/github-deploy-role.yaml).
+      - name: Prepare the AWS update
+        id: aws
+        working-directory: deploy
+        run: |
+          sam deploy --no-execute-changeset --no-confirm-changeset --no-progressbar
+          change_set=$(aws cloudformation list-change-sets --stack-name budgettracker \
+            --query 'sort_by(Summaries, &CreationTime)[-1].ChangeSetId' --output text)
+          echo "change-set=$change_set" >> "$GITHUB_OUTPUT"
+
+          refused=$(aws cloudformation describe-change-set --change-set-name "$change_set" --output json |
+            jq -r -f refused-changes.jq)
+          if [ -n "$refused" ]; then
+            echo "$refused"
+            echo "::error::This deploy changes AWS resources GitHub isn't allowed to touch (listed above). Nothing was changed. Deploy it with your own AWS sign-in: deploy/README.md, step 4."
+            exit 1
+          fi
+
+      # Before the new code, as always. Applies only what is pending. The app's own startup reads the variable, so the
+      # server certificate is checked too (DatabaseTls). The JSON lines repeat the plain ones with the SQL added.
+      - name: Apply database migrations
+        run: |
+          connection=$(aws ssm get-parameter --with-decryption --query Parameter.Value --output text \
+            --name /budgettracker/ConnectionStrings/BudgetTrackerConnection)
+          echo "::add-mask::$connection"
+          tr ';' '\n' <<<"$connection" | sed -nE 's/^ *(host|server|user ?name|user id|password) *= *//Ip' |
+            while read -r part; do echo "::add-mask::$part"; done
+
+          chmod +x deploy/artifacts/efbundle
+          ConnectionStrings__BudgetTrackerConnection="$connection" deploy/artifacts/efbundle | sed '/^{/d'
+
+      # If the update fails, CloudFormation puts the previous version back.
+      - name: Update the Lambda
+        env:
+          CHANGE_SET: ${{ steps.aws.outputs.change-set }}
+        run: |
+          aws cloudformation execute-change-set --change-set-name "$CHANGE_SET"
+          if ! aws cloudformation wait stack-update-complete --stack-name budgettracker; then
+            aws cloudformation describe-stack-events --stack-name budgettracker --max-items 40 --output text \
+              --query "StackEvents[?ends_with(ResourceStatus, 'FAILED')].[LogicalResourceId, ResourceStatusReason]"
+            echo "::error::The AWS update failed, so the previous version stays up. The Worker was not touched."
+            exit 1
+          fi
+
+      - name: Deploy the Cloudflare Worker
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          # Wrangler prints the site's address. Hide everything under the account's workers.dev name.
+          npx --no-install wrangler deploy | sed -E 's#[a-z0-9.-]+\.workers\.dev#<worker>#g'
+
+      # The page is this build's, the API answers, and it can reach the database (signup-status counts users).
+      - name: Check the live site
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          site=${APP_URL%/}
+          for _ in {1..12}; do
+            if curl -fs --max-time 30 "$site/" | cmp -s - budgettracker.client/dist/index.html &&
+              curl -fs --max-time 30 -o /dev/null "$site/health" &&
+              curl -fs --max-time 30 -o /dev/null "$site/api/users/signup-status"; then
+              echo "Prod is up on $GITHUB_SHA."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The deploy finished, but the live site didn't pass its check. Open it and look."
+          exit 1

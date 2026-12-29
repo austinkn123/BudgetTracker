@@ -37,7 +37,7 @@ You are an expert developer working on the BudgetTracker application. This proje
 - **No pull requests. Land work straight on `main`** — the owner reviews `main` afterwards. This is standing permission to push to `main` for this repo; it overrides any default to open a PR or to push only to a work branch.
   - Commit on the work branch, run the fast checks for what changed (client: `npx tsc -b`, `npx eslint src`, `npx vitest run`, and `npx playwright test` for UI changes; server: `dotnet build` + `dotnet test`), then fast-forward `main` onto it and `git push origin HEAD:main`. If `main` moved, merge `origin/main` into the branch first, re-run the checks, then push.
   - CI (`.github/workflows/ci.yml`) runs after the push, so a red run means `main` is broken: fix it forward right away.
-  - Never force-push `main`. Nothing deploys on push (deploys are manual via SAM), so landing on `main` does not ship to production.
+  - Never force-push `main`. Nothing deploys on push (deploys are the manual `Deploy` workflow, which waits for the owner's approval, or SAM by hand), so landing on `main` does not ship to production.
 - **Every commit uses Conventional Commits**: `<type>(<optional scope>): <imperative summary>` — lowercase type, summary ≤ 72 chars, no trailing period.
   - Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `style`, `build`, `ci`, `chore`, `revert`.
   - Scopes (optional, use the area touched): `transactions`, `plaid`, `categories`, `budget`, `cash-flow`, `money-map`, `dashboard`, `webull`, `auth`, `db`, `client`, `server`, `deploy`.
