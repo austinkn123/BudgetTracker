@@ -1,0 +1,175 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  BudgetTracker - the role that .github/workflows/deploy.yml assumes to deploy prod. Created once, by hand
+  (deploy/README.md, "Deploying from GitHub"). GitHub holds no AWS key: it signs a short-lived token per job.
+
+# What the role can do: update the code and settings of the two Lambda functions, the alarms, saved queries and metric
+# filters around them, and read one SSM parameter (the database connection string, for migrations).
+# What it can't do: create or change IAM roles, function URLs, schedules, budgets or alert emails, or read any other
+# secret. A deploy that needs one of those is refused before it changes anything, and runs from your own sign-in instead.
+# If you add to this, update the resource types listed in deploy.yml's "Prepare the AWS update" step too.
+
+Parameters:
+  CreateOidcProvider:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: An AWS account can hold one GitHub sign-in provider. Pass false if it already has one.
+
+Conditions:
+  CreatesOidcProvider: !Equals [!Ref CreateOidcProvider, 'true']
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreatesOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: budgettracker-github-deploy
+      Description: Assumed by the BudgetTracker Deploy workflow, after approval on its production environment
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreatesOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # Only a job in this repo's `production` environment, which GitHub starts only once it is approved.
+                # The second form is GitHub's newer one, with owner and repo IDs; the repo moves to it if it is renamed.
+                token.actions.githubusercontent.com:sub:
+                  - repo:austinkn123/BudgetTracker:environment:production
+                  - repo:austinkn123@77520148/BudgetTracker@1093035878:environment:production
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: UpdateTheStack
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:GetTemplateSummary
+                  - cloudformation:ListChangeSets
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/budgettracker/*
+              - Sid: ExpandTheSamTemplate
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
+              # `sam deploy` looks its upload bucket up in the stack it made on the first deploy.
+              - Sid: FindTheSamBucket
+                Effect: Allow
+                Action:
+                  - cloudformation:DescribeStackResource
+                  - cloudformation:DescribeStacks
+                  - cloudformation:GetTemplate
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*
+              - Sid: UploadThePackage
+                Effect: Allow
+                Action:
+                  - s3:AbortMultipartUpload
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - s3:PutObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::aws-sam-cli-managed-default-samclisourcebucket-*/budgettracker/*
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+              - Sid: UpdateTheFunctions
+                Effect: Allow
+                Action:
+                  - lambda:DeleteFunctionConcurrency
+                  - lambda:GetFunction
+                  - lambda:GetFunctionCodeSigningConfig
+                  - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionRecursionConfig
+                  - lambda:GetFunctionScalingConfig
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:GetPolicy
+                  - lambda:GetRuntimeManagementConfig
+                  - lambda:ListTags
+                  - lambda:PutFunctionConcurrency
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                Resource:
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:budgettracker
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:budgettracker:*
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:budgettracker-webull-close-snapshot
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:budgettracker-webull-close-snapshot:*
+              # CloudFormation re-sends each function's existing role with a settings update. Only those two, only to Lambda.
+              - Sid: KeepTheFunctionRoles
+                Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/budgettracker-BudgetTrackerFunctionRole-*
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/budgettracker-WebullCloseSnapshotFunctionRole-*
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: lambda.amazonaws.com
+              - Sid: UpdateAlarmsAndMetricFilters
+                Effect: Allow
+                Action:
+                  - cloudwatch:DeleteAlarms
+                  - cloudwatch:ListTagsForResource
+                  - cloudwatch:PutMetricAlarm
+                  - cloudwatch:TagResource
+                  - cloudwatch:UntagResource
+                  - logs:DeleteMetricFilter
+                  - logs:ListTagsForResource
+                  - logs:PutMetricFilter
+                  - logs:PutRetentionPolicy
+                Resource:
+                  - !Sub arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:budgettracker-*
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/budgettracker
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/budgettracker:*
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/budgettracker-webull-close-snapshot
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/budgettracker-webull-close-snapshot:*
+              # These actions can't be limited to one resource. The writes only touch saved Logs Insights queries.
+              - Sid: UpdateSavedQueries
+                Effect: Allow
+                Action:
+                  - cloudwatch:DescribeAlarms
+                  - logs:DeleteQueryDefinition
+                  - logs:DescribeLogGroups
+                  - logs:DescribeMetricFilters
+                  - logs:DescribeQueryDefinitions
+                  - logs:PutQueryDefinition
+                Resource: '*'
+              # Read-only: CloudFormation may look these up while it works out what changed.
+              - Sid: ReadTheRestOfTheStack
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - scheduler:GetSchedule
+                  - sns:GetTopicAttributes
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/budgettracker-*
+                  - !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/budgettracker-*
+                  - !Sub arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:budgettracker-alerts
+              # For migrations. SecureStrings under the default aws/ssm key need no kms permission.
+              - Sid: ReadTheDatabaseConnectionString
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/budgettracker/ConnectionStrings/BudgetTrackerConnection
+
+Outputs:
+  RoleArn:
+    Description: Save as the AWS_DEPLOY_ROLE_ARN secret on GitHub's production environment.
+    Value: !GetAtt DeployRole.Arn

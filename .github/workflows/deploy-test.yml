@@ -1,0 +1,143 @@
+name: Deploy test (temporary)
+on:
+  push:
+    branches: [claude/project-thread-b747y0]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: Check and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      # Actions are pinned to commits here, and nothing is restored from a cache: this build goes to prod.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Describe what would ship
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')
+          deploy/what-ships.sh "$last" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      # Not secrets: they are in the public JavaScript either way. appsettings.json is their source.
+      - name: Client settings
+        run: |
+          jq -r '.Cognito | "VITE_COGNITO_REGION=\(.Region)",
+            "VITE_COGNITO_USER_POOL_ID=\(.UserPoolId)",
+            "VITE_COGNITO_USER_POOL_CLIENT_ID=\(.ClientId)"' \
+            BudgetTracker.Server/appsettings.json > budgettracker.client/.env.production.local
+
+      # Packaging also builds the client into budgettracker.client/dist, which the Worker serves.
+      - name: Package the Lambda and the client
+        run: |
+          npm ci --prefix budgettracker.client
+          dotnet tool restore
+          dotnet lambda package -pl BudgetTracker.Server -c Release -f net10.0 --function-architecture arm64 \
+            --msbuild-parameters "--self-contained true -p:LambdaCustomRuntime=true -p:DebugType=None" \
+            --output-package "$PWD/deploy/artifacts/budgettracker.zip"
+
+      # One executable holding every migration, so the job with the database password doesn't need the source or the SDK.
+      - name: Package the migrations
+        run: |
+          dotnet ef migrations bundle --project BudgetTracker.Domain --startup-project BudgetTracker.Server \
+            --self-contained -r linux-x64 --output deploy/artifacts/efbundle
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: |
+            deploy/artifacts/
+            budgettracker.client/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+
+  guard:
+    runs-on: ubuntu-24.04
+    permissions: {actions: read, contents: read}
+    steps:
+      - name: What the token can read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          main=$(gh api "$api/commits/main" --jq .sha)
+          gh api "$api/actions/workflows/ci.yml/runs?head_sha=$main&event=push" --jq '.workflow_runs[0] | .conclusion // .status // "not run"'
+          gh api "$api/environments/production" || echo "exit $? as expected"
+          gh api "$api/compare/$main...$GITHUB_SHA" --jq .status
+
+  sim:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, id-token: write}
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_PASSWORD: postgres}
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: package}
+      - run: ls -la deploy/artifacts budgettracker.client/dist
+      - name: OIDC subject format
+        run: |
+          curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=test" | jq -r '.value | split(".")[1] | gsub("-";"+") | gsub("_";"/") | . + "===" | .[0:(length - length % 4)] | @base64d | fromjson | {sub, job_workflow_ref, repository_id}'
+      - name: Migrations
+        run: |
+          connection="Host=localhost;Database=bt;Username=postgres;Password=postgres"
+          psql "postgresql://postgres:postgres@localhost/postgres" -c 'create database bt'
+          chmod +x deploy/artifacts/efbundle
+          ConnectionStrings__BudgetTrackerConnection="$connection" deploy/artifacts/efbundle | sed '/^{/d' | tail -5
+          ConnectionStrings__BudgetTrackerConnection="$connection" deploy/artifacts/efbundle | sed '/^{/d'
+      - name: Wrangler
+        run: |
+          npm ci --prefix deploy/cloudflare --ignore-scripts
+          cd deploy/cloudflare && npx --no-install wrangler deploy --dry-run | tail -12
+      - name: SAM accepts the flags and template
+        working-directory: deploy
+        env: {AWS_ACCESS_KEY_ID: AKIAFAKEFAKEFAKEFAKE, AWS_SECRET_ACCESS_KEY: fake, AWS_REGION: us-east-2}
+        run: |
+          sam --version; aws --version
+          sam validate --lint --template template.yaml || true
+          sam deploy --no-execute-changeset --no-confirm-changeset --no-progressbar 2>&1 | tail -5 || true
+
+  arm:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    permissions: {contents: read}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: package}
+      - name: Start the packaged app on Lambda's OS image
+        run: |
+          mkdir app && unzip -q deploy/artifacts/budgettracker.zip -d app
+          docker run -d --name app -p 8080:8080 -e ASPNETCORE_URLS=http://+:8080 -v "$PWD/app:/var/task:ro" --entrypoint /var/task/bootstrap public.ecr.aws/lambda/provided:al2023
+          for _ in {1..20}; do curl -fsS localhost:8080/health && ok=1 && break; sleep 1; done
+          docker logs app 2>&1 | head -20 | cut -c1-300
+          curl -s localhost:8080/ | cmp - budgettracker.client/dist/index.html && echo same page
+          [ -n "${ok:-}" ]
