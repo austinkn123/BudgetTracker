@@ -10,6 +10,14 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  # Wrangler, which the Deploy workflow runs with the Cloudflare token.
+  - package-ecosystem: npm
+    directory: /deploy/cloudflare
+    cooldown:
+      default-days: 14
+    schedule:
+      interval: monthly
+
   - package-ecosystem: nuget
     directory: /
     cooldown:

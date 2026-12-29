@@ -4,6 +4,8 @@ One Lambda function serves both the API (`/api/*`) and the React SPA (`wwwroot`)
 The database is Neon Postgres. Everything runs in **us-east-2**. Optionally, a free Cloudflare Worker serves the SPA
 and forwards the API to the function (step 6).
 
+After the first setup, deploys don't need your PC: see [Deploying from GitHub](#deploying-from-github).
+
 | Piece | Choice | Why |
 |---|---|---|
 | Runtime | `provided.al2023`, arm64, self-contained .NET 10, executable named `bootstrap` | Chosen when Lambda had no managed .NET 9 runtime. A self-contained runtime is patched only by rebuilding and redeploying, so do that after each .NET patch release. |
@@ -213,6 +215,67 @@ Then:
 4. **Own domain (optional).** If the domain's DNS is on Cloudflare, add
    `"routes": [{ "pattern": "budget.example.com", "custom_domain": true }]` to `wrangler.jsonc` and deploy again.
    Cloudflare creates the DNS record and certificate. Use that hostname for the Plaid URLs.
+
+## Deploying from GitHub
+
+The `Deploy` workflow (`.github/workflows/deploy.yml`) ships `main` without your PC. Start it from **Actions > Deploy >
+Run workflow**. It builds, then waits for you. Open the run on your phone, read what would ship, then tap **Review
+deployments**, tick `production` and approve. Reject a run you don't want: the next one may queue behind it.
+
+Once approved, it does steps 2 to 4 and the Worker part of step 6, in this order:
+
+1. AWS lists what would change. If anything is outside the role's reach, it stops here with nothing changed.
+2. Pending migrations run on Neon.
+3. The Lambda updates. If that fails, CloudFormation puts the previous version back.
+4. The Worker and the client deploy.
+5. It checks that the live page is this build, and that the API answers and reaches the database.
+
+It refuses to start if CI hasn't passed on that commit, or if the `production` environment has no reviewer. It also
+refuses to put an older commit over a newer one, so to undo a change, revert it on `main` and deploy that.
+
+**What GitHub can do in prod.** No AWS key is stored. AWS trusts only a job in this repo's `production` environment, and
+only for an hour at a time. The role (`deploy/github-deploy-role.yaml`) can update the two functions, their alarms, metric
+filters and saved queries, and read the database connection string. It can't touch IAM roles, function URLs, schedules or
+alert emails. Deploy a change to those from your PC with step 4, or from AWS CloudShell. The Cloudflare token can only
+deploy this one Worker. Approved code still runs in the Lambda, which reads every `/budgettracker` secret, so the approval
+is the real guard.
+
+**Keep the repo public, or upgrade first.** On GitHub's free plan, environments only have reviewers in public repos. If
+the repo goes private, the workflow refuses to run. Delete the `budgettracker-github-deploy` stack in that case, because
+AWS can't see that the approval is gone.
+
+### Setup (once)
+
+Do these in order: the approval has to exist before anything trusts it.
+
+1. **GitHub approval.** Repo **Settings > Environments > New environment**, named `production`:
+   - **Required reviewers:** on, with yourself. Leave **Prevent self-review** off, or you can't approve runs you start.
+   - **Allow administrators to bypass configured protection rules:** off.
+   - **Deployment branches and tags:** Selected branches and tags, with one rule for the branch `main`.
+2. **AWS role.** Open CloudShell in the AWS console (us-east-2) and paste this. It prints the role's ARN.
+
+   ```bash
+   curl -fsSO https://raw.githubusercontent.com/austinkn123/BudgetTracker/main/deploy/github-deploy-role.yaml
+   aws iam list-open-id-connect-providers --output text   # if this shows token.actions.githubusercontent.com,
+                                                          # add to the next line: --parameter-overrides CreateOidcProvider=false
+   aws cloudformation deploy --region us-east-2 --stack-name budgettracker-github-deploy \
+     --template-file github-deploy-role.yaml --capabilities CAPABILITY_NAMED_IAM
+   aws cloudformation describe-stacks --region us-east-2 --stack-name budgettracker-github-deploy \
+     --query "Stacks[0].Outputs[0].OutputValue" --output text
+   ```
+
+   To change the role later, run the `curl` and `aws cloudformation deploy` lines again, without the override.
+3. **Cloudflare token.** In the Cloudflare dashboard, **Manage Account > Account API Tokens > Create Token**. Scope it to
+   **Specified Workers**, choose `budgettracker`, and give it the **Editor** role. The token is shown once.
+4. **GitHub secrets.** On the `production` environment's page, under **Environment secrets**, add these four. Use that
+   page and not the repository's own secrets, which any workflow can read without an approval.
+
+   | Name | Value |
+   |---|---|
+   | `AWS_DEPLOY_ROLE_ARN` | The ARN from step 2 |
+   | `CLOUDFLARE_API_TOKEN` | The token from step 3 |
+   | `CLOUDFLARE_ACCOUNT_ID` | The ID after `dash.cloudflare.com/` in the dashboard's address |
+   | `APP_URL` | The site's address, such as `https://budgettracker.<your-subdomain>.workers.dev` |
 
 ## Sign-up
 
