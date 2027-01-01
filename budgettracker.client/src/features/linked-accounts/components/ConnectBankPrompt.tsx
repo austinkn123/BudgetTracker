@@ -2,6 +2,7 @@ import { Landmark } from 'lucide-react';
 import { Alert, Button, EmptyState } from '../../../shared/components/ui';
 import { useLinkedAccounts } from '../hooks/useLinkedAccounts';
 import { usePlaidConnections } from '../hooks/usePlaidConnections';
+import LinkInSafariNote from './LinkInSafariNote';
 import PlaidLinkLauncher from './PlaidLinkLauncher';
 
 type ConnectBankPromptProps = {
@@ -52,6 +53,8 @@ const ConnectBank = ({ description }: ConnectBankPromptProps) => {
           </Button>
         }
       />
+
+      <LinkInSafariNote />
 
       {errorMessage && <Alert severity="error" message={errorMessage} onClose={clearError} />}
 

@@ -6,6 +6,7 @@ import { cn } from '../../../shared/utils/cn';
 import { useLinkedAccounts } from '../hooks/useLinkedAccounts';
 import FirstBudgetRedirect from './FirstBudgetRedirect';
 import LinkedAccountCard from './LinkedAccountCard';
+import LinkInSafariNote from './LinkInSafariNote';
 import PlaidLinkLauncher from './PlaidLinkLauncher';
 import { usePlaidConnections } from '../hooks/usePlaidConnections';
 
@@ -90,6 +91,8 @@ const LinkedAccountsSection = () => {
       {errorMessage && (
         <Alert severity="error" message={errorMessage} onClose={clearError} />
       )}
+
+      <LinkInSafariNote />
 
       {isLoadingConnections ? (
         <div className="flex items-center gap-2 text-ink-muted">
