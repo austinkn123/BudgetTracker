@@ -12,6 +12,8 @@
       (preference === 'system' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', dark);
+    // index.html ships the dark theme-color; the hex is tokens.ts' light page background.
+    if (!dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F6F9FC');
   } catch (e) {
     // Blocked storage or no matchMedia — default to dark.
     document.documentElement.classList.add('dark');

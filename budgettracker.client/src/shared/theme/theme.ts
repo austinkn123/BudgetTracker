@@ -9,6 +9,8 @@
  * first paint (see the bootstrap script there) and avoid a light flash.
  */
 
+import { colorTokens, darkColorTokens } from './tokens';
+
 /** What the user picked. `system` defers to the OS setting, and keeps tracking it. */
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -51,11 +53,17 @@ export const prefersDark = (): boolean =>
 export const resolveTheme = (preference: ThemePreference): ResolvedTheme =>
   preference === 'system' ? (prefersDark() ? 'dark' : 'light') : preference;
 
+/** The page background of each theme, which the browser and the installed app paint their top bar with. */
+export const themeColor = (theme: ResolvedTheme): string =>
+  (theme === 'dark' ? darkColorTokens : colorTokens).neutral.background;
+
 /**
  * Applies the resolved theme to `<html>`. The class drives Tailwind's `dark:`
  * variant AND the `.dark` custom-property block, so this single toggle is the
- * whole switch.
+ * whole switch. The `theme-color` tag follows it: installed on a phone, that is the
+ * colour behind the clock and battery.
  */
 export const applyTheme = (theme: ResolvedTheme): void => {
   document.documentElement.classList.toggle('dark', theme === 'dark');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme));
 };
