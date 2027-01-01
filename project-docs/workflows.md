@@ -3,7 +3,7 @@
 This document shows the two main workflows we discussed for BudgetTracker:
 
 - Entity Framework Core database changes
-- Mobile delivery using Capacitor, with PWA as a companion option
+- Mobile delivery: the site, installed to a phone's home screen
 
 ## 1. Entity Framework Core Workflow
 
@@ -48,48 +48,12 @@ sequenceDiagram
 
 ## 2. Mobile Delivery Workflow
 
-```mermaid
-flowchart TD
-    A[React + Vite web app] --> B[Responsive UI tweaks]
-    B --> C{Delivery target}
-    C -->|Web install| D[PWA]
-    C -->|App stores| E[Capacitor]
-    C -->|Both| F[PWA + Capacitor]
-
-    D --> D1[Manifest + service worker]
-    E --> E1[Native shell for iOS and Android]
-    F --> F1[One frontend, two delivery modes]
-
-    E1 --> E2[Plugins for push, camera, biometrics]
-    D1 --> D2[Install from browser]
-```
+The phone app is the deployed site, added to the home screen. There is no second build: deploying the client updates the
+app the next time it opens. Details and the App Store alternative are in [mobile-strategy.md](mobile-strategy.md).
 
 ```mermaid
-sequenceDiagram
-    participant Dev as Developer
-    participant Web as React/Vite Build
-    participant Cap as Capacitor
-    participant iOS as iOS App
-    participant And as Android App
-
-    Dev->>Web: npm run build
-    Web->>Cap: Web assets in dist/
-    Dev->>Cap: npx cap sync
-    Cap->>iOS: Update native project
-    Cap->>And: Update native project
-    Dev->>iOS: Open in Xcode
-    Dev->>And: Open in Android Studio
+flowchart LR
+    A[React + Vite build] --> B[Deploy the Worker and client]
+    B --> C[Website]
+    B --> D[Home screen app, same address]
 ```
-
-### Why Capacitor fits BudgetTracker
-
-- Reuses the existing React frontend
-- Keeps a single codebase for web and mobile
-- Lets you add native features later through plugins
-- Avoids a rewrite in React Native
-
-### Recommended next steps
-
-1. Make the dashboard responsive on small screens
-2. Add Capacitor for app-store builds
-3. Add PWA support if you want install-from-browser behavior too
